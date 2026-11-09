@@ -84,6 +84,7 @@ import { findFreePort, listenProblem } from './ports.mjs';
 import { validateChatImages } from './chat-images.mjs';
 import { createTimeSkip, measureFolder, timeskipRevisionMessage, imageTypeOf } from './timeskip.mjs';
 import { createD133 } from './d133.mjs';   // D133: board network stats + dataServer pulls
+import { createShare } from './share/share.mjs';   // D133: PC1 shares a folder, PC2 lists and downloads it (read-only listener on its own port)
 import { createStreamEngine } from './stream/engine.mjs';   // D133: UDP stream sender/receiver and where the path loses datagrams
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -959,6 +960,15 @@ const d133 = createD133({
   outDir: resolve(process.env.DASHBOARD_OUT ?? join(process.env.USERPROFILE ?? process.env.HOME ?? homedir(), 'Downloads', 'd133-pull')),
 });
 // The board interfaces a stream passes: PC1 on the Ethernet port, PC2 on the WiFi AP. Found by name (e... in, w... out; this board: e01 and w03); D133_INGRESS_IF / D133_EGRESS_IF override.
+// The shared folder (PC1 -> D133 -> PC2): set in the dashboard or with D133_SHARE_DIR, remembered in STRATA_HOME. PC2 opens the separate read-only
+// listener (D133_SHARE_PORT, default PORT+3, the next free one above it); the controls below stay on this host's own address.
+const d133share = createShare({
+  dir: process.env.D133_SHARE_DIR ? resolve(process.env.D133_SHARE_DIR) : null,
+  stateFile: join(store.HOME, 'd133-share.json'),
+  port: Number(process.env.D133_SHARE_PORT ?? PORT + 3),
+  findPort: p => findFreePort(p, '0.0.0.0', { skip: [PORT, sharePort, tunnelPort] }),
+  autostart: process.env.D133_SHARE_AUTOSTART === '1',
+});
 const d133stream = createStreamEngine({ peekBoard: () => d133.boardPeek(), ingressIf: process.env.D133_INGRESS_IF || undefined, egressIf: process.env.D133_EGRESS_IF || undefined });
 await cloudflare.inspect();
 
@@ -1638,6 +1648,16 @@ async function api(req, res, path, method, url) {
     return r.error ? error(res, r.status, r.error) : json(res, 200, r);
   }
   if (path === '/api/d133/pull/reset' && method === 'POST') return json(res, 200, d133.resetPull());
+  if (path === '/api/d133/share' && method === 'GET') return json(res, 200, await d133share.state());
+  if (path === '/api/d133/share/dir' && method === 'POST') {
+    try { d133share.setDir((await readBody(req)).dir); return json(res, 200, await d133share.state()); }
+    catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  if (path === '/api/d133/share/start' && method === 'POST') {
+    try { await d133share.start(); return json(res, 200, await d133share.state()); }
+    catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  if (path === '/api/d133/share/stop' && method === 'POST') { await d133share.stop(); return json(res, 200, await d133share.state()); }
   if (path === '/api/d133/stream' && method === 'GET') return json(res, 200, d133stream.state());
   if (path === '/api/d133/stream/start' && method === 'POST') {
     try { return json(res, 200, d133stream.start(await readBody(req))); }
