@@ -3,6 +3,7 @@
  *
  *   stream (D133Stream)  UDP PC1 -> D133 -> PC2: rate, loss, reorder, jitter, round trip, frames,
  *                        and where on the path the loss happens
+ *   share (D133Share)    files: PC1 shares a folder, PC2 lists it in a browser and downloads (TCP, resumable, SHA-256)
  *   interfaces           e01 (Ethernet) and w03 (WiFi AP) on this board: bytes, packets, refused frames, driver errors, per second
  *   lwIP (D133Lwip)      drop counters, buffer pools and the limits they are read against
  *   batch                after the fact: pull a directory off the SD card over dataServer (TCP)
@@ -21,6 +22,7 @@ import { Bar, Btn, Empty, Pill } from '../components/ui';
 import { MonitorMetric } from './Monitor';
 import { D133Stream } from './D133Stream';
 import { D133Lwip } from './D133Lwip';
+import { D133Share } from './D133Share';
 import type { BoardState, Config, PullState } from './d133-types';
 import { busy, bytes, kb, num, pps, rate } from './d133-format';
 
@@ -91,6 +93,8 @@ export function D133BoardScreen() {
       </section>
 
       <D133Stream />
+
+      <D133Share />
 
       <div className="monitor-metrics">
         {tr(ifs.length ? ifs.map((i, n) => {

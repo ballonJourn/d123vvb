@@ -62,3 +62,13 @@ export interface StreamState {
   events: { t: number; text: string }[]; stats: StreamStats | null; history: StreamHistory | null;
   rampResult?: { knee: number | null; lossFreeTo?: number | null; delayKnee?: number | null; recommend?: number | null; reason: string; results: RampResult[] } | null; path: StreamPath | null;
 }
+
+/** The shared folder (PC1 -> D133 -> PC2), from /api/d133/share (server/share/share.mjs). */
+export interface ShareFile { name: string; size: number; mtimeMs: number; sha256: string | null; state: 'ready' | 'hashing' | 'error' }
+export interface ShareTransfer { id: number; name: string; peer: string; start: number; end: number; total: number; sent: number; state: 'active' | 'done' | 'aborted'; startedAt: number; endedAt: number | null; mbit: number }
+export interface ShareState {
+  dir: string | null; dirOk: boolean; listening: boolean; port: number; startError: string | null;
+  urls: { iface: string; address: string; url: string }[];
+  files: ShareFile[]; hashing: { name: string; done: number; total: number } | null; truncated: boolean;
+  transfers: ShareTransfer[]; active: number;
+}

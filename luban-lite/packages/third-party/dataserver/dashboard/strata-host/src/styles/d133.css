@@ -28,3 +28,11 @@
 .d133-pools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--st-s-4); margin: var(--st-s-3) 0; }
 .d133-pool { display: grid; gap: var(--st-s-2); align-content: start; }
 @media (max-width: 1100px) { .d133-pools { grid-template-columns: 1fr; } .d133-seg { flex-basis: 64px; } }
+
+/* ---- shared folder (screens/D133Share.tsx) ---- */
+.d133-form--share { grid-template-columns: minmax(220px,2fr) auto; }
+.d133-urls { display: grid; gap: var(--st-s-2); margin: var(--st-s-3) 0; }
+.d133-url { display: flex; align-items: center; gap: var(--st-s-3); flex-wrap: wrap; }
+.d133-url code { font: var(--st-fs-sm)/1.4 var(--st-font-mono); overflow-wrap: anywhere; }
+.d133-progress { min-width: 160px; }
+.d133-progress small { display: block; }
