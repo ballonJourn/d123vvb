@@ -22,6 +22,7 @@ The section then shows the address for PC2, for example `http://192.168.1.10:879
 |---|---|---|
 | `D133_SHARE_DIR` | remembered folder | folder to share (wins over the remembered one) |
 | `D133_SHARE_PORT` | host port + 3 | PC2's port; the next free one above it is used |
+| `D133_SHARE_MAX_MBIT` | 20 (or the value last set in the dashboard) | speed cap for **all downloads together**, in Mbit/s; `0` = no limit; for this run it wins over the remembered value |
 | `D133_SHARE_AUTOSTART` | off | open the port at start when a folder is set; otherwise only Start sharing opens it |
 
 PC2 command line (Node 20, only `server/share/get.mjs` and `server/share/paths.mjs`, no `npm install`):
@@ -61,11 +62,26 @@ GET/HEAD is 405 (no upload), no CORS header, strict CSP. The Strata host (chat, 
 | Same style as Board and Stream | same components (`st-card`, `Btn`, `Pill`, `Bar`, `native-performance-table`) | tsc; the Share section was looked at on its own, not side by side with the other sections |
 | Downloads shown with progress, resume offset, speed, state | `serve.mjs` `transfers()` -> `D133Share.tsx` | node `serve.test`, `share.test` |
 | The board is not changed | `git diff 1aed2521..HEAD --stat` touches only `strata-host/` and the workflow | git |
+| Downloads limited to 20 Mbit/s (all together; changeable in the dashboard while they run) | `serve.mjs` `pace` (16 KB pieces scheduled one after the other, no bursts), `share.mjs` `setLimit` / default 20 / remembered, `index.mjs` `POST /api/d133/share/limit`, `D133Share.tsx` field | node (`serve.test`: 3 MB at 8 Mbit/s within +-20 %, two downloads share 16, limit changed mid-download; `share.test`; `d133-share.test`); **Chromium**: 30 MB took 12.7 s (18.9 Mbit/s including the browser), the dashboard showed 20.00; setting 5 and 0 in the page took effect |
 | 200 MB video | whole-file path on loopback: 200 MB, SHA-256 in 0.2 s, download 0.8 s, identical (`cmp`), process memory +13 MB (streamed) | loopback only |
+
+## The board's CPU
+
+The board forwards every packet in software (the Ethernet driver copies each received frame into an lwIP buffer, the WiFi driver copies it again
+into its send buffer), so its CPU follows the packet rate, i.e. the speed. Nothing in this path decodes video, and the hardware checksum offload
+of the Ethernet MAC is off in this build (see the notes at the end of this section before switching anything).
+
+* The serial command `top` of this firmware is the `cpu_usage` package: it prints **one number** (`cpu: N`, the whole system), not per thread.
+  **Never use `top -l N`**: it starts a thread that burns N % CPU on purpose. `list_thread` should not show a thread called `usage`.
+* Per-thread numbers need the `cpu_load` package (`LPKG_USING_CPU_LOAD`, default n). It registers the same command name `top`, so `cpu_usage` must be
+  switched off for it; that needs a rebuild and a flash and has not been tried.
+* Hardware checksum: the Ethernet driver enables it only with `LPKG_LWIP_USING_TX/RX_HW_CHECKSUM` (a different lwIP package), lwIP skips its own checksums
+  with `RT_LWIP_USING_HW_CHECKSUM`. They are separate switches; turning on only the second one would send packets without checksums.
+* To find what the board can take, step the cap (5, 10, 20 ... Mbit/s, in the dashboard) and write down `cpu:` and `netmon` at each step.
 
 ## What only the real setup can confirm
 
 * **Speed through the board.** The ramp test showed no UDP loss up to 20 Mbit/s; TCP through lwIP forwarding and the AIC8800 has not been measured. Watch the
-  board's counters (`netmon`, the interface table, "Refused") during a download; a 200 MB file takes about 80 s at 20 Mbit/s, 160 s at 10 Mbit/s.
+  board's counters (`netmon`, the interface table, "Refused") during a download; a 200 MB file takes about 80 s at the default cap of 20 Mbit/s, 160 s at 10 Mbit/s. Whether 20 Mbit/s brings the board's CPU to an acceptable level has **not** been measured.
 * PC1's firewall and routes, and PC2 reaching the page, as described above.
 * Firefox / Edge, and a browser resuming an interrupted download by itself: the server supports it (Range, ETag); Chromium was only tried for a complete download.

@@ -67,7 +67,7 @@ export interface StreamState {
 export interface ShareFile { name: string; size: number; mtimeMs: number; sha256: string | null; state: 'ready' | 'hashing' | 'error' }
 export interface ShareTransfer { id: number; name: string; peer: string; start: number; end: number; total: number; sent: number; state: 'active' | 'done' | 'aborted'; startedAt: number; endedAt: number | null; mbit: number }
 export interface ShareState {
-  dir: string | null; dirOk: boolean; listening: boolean; port: number; startError: string | null;
+  dir: string | null; dirOk: boolean; listening: boolean; port: number; limitMbit: number; startError: string | null;
   urls: { iface: string; address: string; url: string }[];
   files: ShareFile[]; hashing: { name: string; done: number; total: number } | null; truncated: boolean;
   transfers: ShareTransfer[]; active: number;

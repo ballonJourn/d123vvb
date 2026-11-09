@@ -48,3 +48,4 @@ and limits; `dsstat` reports them (`rx_drop`, `tx_err`, `lwip`); `DATASERVER_LWI
 | `server/index.mjs` | `createShare`; `/api/d133/share`, `/dir`, `/start`, `/stop` inside `api()` (same Origin guard) |
 | `src/screens/D133Share.tsx`, `d133-types.ts`, `D133Board.tsx`, `src/styles/d133.css` | Share section after the stream panel |
 | `tests/d133-share.test.mjs` (new) | the real host: set folder, start, PC2's port, stop |
+| `server/share/serve.mjs`, `share.mjs`, `index.mjs`, `D133Share.tsx`, `d133-types.ts` | speed cap for all downloads together (default 20 Mbit/s, `D133_SHARE_MAX_MBIT`, field in the Share section, `POST /api/d133/share/limit`) |

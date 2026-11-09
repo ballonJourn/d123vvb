@@ -2,6 +2,7 @@
  * Share a folder of PC1 with PC2 through the board (the board only forwards the packets).
  *
  *   folder       the path on this PC (e.g. D:\sharefolds), remembered; Start opens the read-only port
+ *   speed cap    one limit for all downloads together (Mbit/s, 0 = none, default 20): the board's CPU follows the packet rate
  *   address      what to type in PC2's browser: http://<this PC's address on the board's Ethernet>:<port>/
  *   files        the same list PC2 sees: name, size, modified, SHA-256 (computed here, in the background)
  *   transfers    every download PC2 started: progress, speed, finished or interrupted
@@ -22,13 +23,14 @@ const TONE = { active: 'warn', done: 'accent', aborted: 'danger' } as const;
 export function D133Share() {
   const [st, setSt] = useState<ShareState | null>(null);
   const [dir, setDir] = useState(''), [dirTouched, setDirTouched] = useState(false);
+  const [lim, setLim] = useState(''), [limTouched, setLimTouched] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {          // a second while a download or a hash is running, else every 3 s
     let live = true, id = 0;
     const tick = () => void api.get<ShareState>('/api/d133/share').then(s => {
-      if (!live) return; setSt(s); setDir(d => d || s.dir || '');
+      if (!live) return; setSt(s); setDir(d => d || s.dir || ''); setLim(l => l === '' ? String(s.limitMbit) : l);
       id = window.setTimeout(tick, s.active > 0 || s.hashing ? 1000 : 3000);
     }).catch(() => { if (live) id = window.setTimeout(tick, 3000); });
     tick();
@@ -39,6 +41,8 @@ export function D133Share() {
     try { setSt(await api.post<ShareState>(path, body ?? {})); setProblem(null); }
     catch (e: any) { setProblem(String(e?.message ?? e)); }
   };
+  const limNum = Number(lim), limOk = lim.trim() !== '' && Number.isFinite(limNum) && limNum >= 0 && limNum <= 10000;
+  const setLimit = () => run('/api/d133/share/limit', { mbit: limNum }).then(() => { setLimTouched(false); setLim(String(limNum)); });
   const setFolder = () => run('/api/d133/share/dir', { dir: dir.trim() }).then(() => setDirTouched(false));
   const copy = (url: string) => { void navigator.clipboard?.writeText(url).then(() => { setCopied(url); window.setTimeout(() => setCopied(c => c === url ? null : c), 1500); }).catch(() => {}); };
 
@@ -56,6 +60,11 @@ export function D133Share() {
           : <Btn variant="primary" icon="link" disabled={!st?.dirOk || dirTouched} onClick={() => void run('/api/d133/share/start')}>{tr('Start sharing')}</Btn>}
       </div>
     </div>
+    <div className="d133-form d133-form--share">
+      <label className="input-field"><span>{tr('Speed limit for all downloads together (Mbit/s, 0 = no limit)')}</span><input className="st-input" inputMode="decimal" value={lim} placeholder="20" onChange={e => { setLim(e.target.value); setLimTouched(true); }} onKeyDown={e => { if (e.key === 'Enter' && limOk) void setLimit(); }} spellCheck={false} autoComplete="off"/></label>
+      <div className="d133-form__actions"><Btn disabled={!limTouched || !limOk} onClick={() => void setLimit()}>{tr('Set limit')}</Btn></div>
+    </div>
+    <p className="xs muted">{tr(st ? (st.limitMbit ? `Now limited to ${st.limitMbit} Mbit/s. ` : 'Now unlimited. ') : '')}{tr('The board forwards every packet in software, so its CPU load follows the speed: lower the limit if the board gets too busy.')}</p>
     {tr(st && st.dir && !st.dirOk ? <p className="xs inline-error">{tr('The folder is gone or not readable: ')}{tr(st.dir)}</p> : null)}
     {tr(problem ? <p className="xs inline-error">{tr(problem)}</p> : null)}
     {tr(st?.startError && !st.listening ? <p className="xs inline-error">{tr(st.startError)}</p> : null)}
