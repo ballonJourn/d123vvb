@@ -59,6 +59,9 @@ jobs:
       - name: Stream library tests (protocol, receiver, sender, adaptation, ramp, loss location, calibration, CLI)
         working-directory: luban-lite/packages/third-party/dataserver/dashboard/strata-host
         run: node --test server/stream/test/*.test.mjs
+      - name: Share tests (paths, catalog, download with Range, page, read-only listener, command line, the host's /api/d133/share)
+        working-directory: luban-lite/packages/third-party/dataserver/dashboard/strata-host
+        run: node --test server/share/test/*.test.mjs tests/d133-share.test.mjs
       - name: Build and typecheck the dashboard
         working-directory: luban-lite/packages/third-party/dataserver/dashboard/strata-host
         run: |

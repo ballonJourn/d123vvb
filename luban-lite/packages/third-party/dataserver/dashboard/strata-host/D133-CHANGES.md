@@ -39,3 +39,12 @@ Board side (`../rtthread`, `../Kconfig`, `lwipopts.h`, defconfig): `netmon.c` co
 driver refuses (`rx_dropped`, `tx_errors`) instead of adding it to the byte counters and reads lwIP's counters
 and limits; `dsstat` reports them (`rx_drop`, `tx_err`, `lwip`); `DATASERVER_LWIP_STATS` selects `RT_LWIP_STATS`;
 `LWIP_STATS_LARGE` makes lwIP's counters 32 bit.
+
+## Share files (see D133-SHARE.md)
+
+| File | Change |
+|---|---|
+| `server/share/` (new) | `paths.mjs` (names from the network stay inside the folder), `catalog.mjs` (list + cached SHA-256), `serve.mjs` (GET/HEAD, Range, transfer record), `page.mjs` (PC2's page), `listener.mjs` (separate read-only port), `share.mjs` (folder setting, start/stop, addresses), `get.mjs` (command line download with resume and SHA-256 check); `test/` = Node tests |
+| `server/index.mjs` | `createShare`; `/api/d133/share`, `/dir`, `/start`, `/stop` inside `api()` (same Origin guard) |
+| `src/screens/D133Share.tsx`, `d133-types.ts`, `D133Board.tsx`, `src/styles/d133.css` | Share section after the stream panel |
+| `tests/d133-share.test.mjs` (new) | the real host: set folder, start, PC2's port, stop |
