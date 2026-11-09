@@ -68,7 +68,7 @@ export function D133Share() {
       <p className="xs muted">{tr(`If PC2 cannot open it: allow TCP port ${st.port} in this PC\u2019s firewall for the board\u2019s network, and check that PC1 can ping PC2.`)}</p>
     </div> : null)}
 
-    <div className="section-toolbar"><h3 className="h4">{tr('Files PC2 can see')}</h3>
+    <div className="section-toolbar d133-share__sub"><h3 className="h4">{tr('Files PC2 can see')}</h3>
       {tr(st?.dir ? <span className="small muted">{tr(`${files.length} ${files.length === 1 ? 'file' : 'files'}`)}{tr(st.truncated ? ' \u00b7 list cut off' : '')}{tr(st.hashing ? ` \u00b7 SHA-256 of ${st.hashing.name}: ${st.hashing.total ? Math.floor(st.hashing.done / st.hashing.total * 100) : 100} %` : '')}</span> : null)}</div>
     <div className="st-tablewrap"><table className="st-table native-performance-table">
       <thead><tr><th>{tr('File')}</th><th>{tr('Size')}</th><th>{tr('Modified')}</th><th>{tr('SHA-256')}</th></tr></thead>
@@ -78,7 +78,7 @@ export function D133Share() {
       </tr>) : <tr><td colSpan={4}>{tr(st?.dir ? 'The folder has no files.' : 'Choose a folder to share, for example D:\\sharefolds.')}</td></tr>)}</tbody>
     </table></div>
 
-    <div className="section-toolbar"><h3 className="h4">{tr('Downloads by PC2')}</h3>{tr(st && st.active > 0 ? <span className="small muted">{tr(`${st.active} running`)}</span> : null)}</div>
+    <div className="section-toolbar d133-share__sub"><h3 className="h4">{tr('Downloads by PC2')}</h3>{tr(st && st.active > 0 ? <span className="small muted">{tr(`${st.active} running`)}</span> : null)}</div>
     <div className="st-tablewrap"><table className="st-table native-performance-table">
       <thead><tr><th>{tr('File')}</th><th>{tr('PC2')}</th><th>{tr('Progress')}</th><th>{tr('Speed')}</th><th>{tr('State')}</th></tr></thead>
       <tbody>{tr(transfers.length ? transfers.map(t => <tr key={t.id}>

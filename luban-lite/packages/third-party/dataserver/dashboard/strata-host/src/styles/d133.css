@@ -36,3 +36,4 @@
 .d133-url code { font: var(--st-fs-sm)/1.4 var(--st-font-mono); overflow-wrap: anywhere; }
 .d133-progress { min-width: 160px; }
 .d133-progress small { display: block; }
+.d133-share__sub { margin-top: var(--st-s-5); margin-bottom: var(--st-s-2); }

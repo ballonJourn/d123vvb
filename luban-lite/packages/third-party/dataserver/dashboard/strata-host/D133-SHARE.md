@@ -54,11 +54,11 @@ GET/HEAD is 405 (no upload), no CORS header, strict CSP. The Strata host (chat, 
 | Download with resume | `serve.mjs` (Range `a-b`, `a-`, `-n`; 416; If-Range; ETag) | node `serve.test` (resume after an aborted transfer gives the identical file) |
 | Reject `..` and other paths outside the folder | `paths.mjs` (+ real path inside real folder, symlinks followed) | node `paths.test`, `listener.test` (encoded and plain) |
 | A separate read-only port, 0.0.0.0, three routes | `listener.mjs` | node `listener.test` (every other method 405, no host route exists there, no CORS header, 414) |
-| The page lists the files, no video content loaded | `page.mjs` (self contained; names only as text) | node `page.test` against a small fake DOM (a hostile name stays text); **not opened in a real browser** |
-| Click to download | `page.mjs` link `/d/<name>` + `serve.mjs` | node (the route); **browser not tried** |
+| The page lists the files, no video content loaded | `page.mjs` (self contained; names only as text) | node `page.test` against a small fake DOM (a hostile name stays text); **Chromium** (Playwright): list, hashes and sizes shown, no console errors; other browsers not tried |
+| Click to download | `page.mjs` link `/d/<name>` + `serve.mjs` | node (the route); **Chromium**: Download of a 200 MB file saved by the browser, SHA-256 identical to the original |
 | Check the download with SHA-256 | `get.mjs`: `.part` + ETag, automatic retries, renamed only when the SHA-256 on disk equals PC1's; the page shows it for a manual `certutil` / `sha256sum` | node `get.test` (whole, resume sends only the rest, other version discarded, cut connection resumed, one flipped byte caught) |
-| Strata section: folder, start/stop, PC2's address, the files, the downloads | `D133Share.tsx`, `d133-types.ts`, `d133.css`, `index.mjs` `/api/d133/share*` | tsc clean; routes: node `d133-share.test` (real host, incl. 403 for a non-local Origin); **the screen itself was not rendered or looked at** |
-| Same style as Board and Stream | same components (`st-card`, `Btn`, `Pill`, `Bar`, `native-performance-table`) | tsc; **visual check not done** |
+| Strata section: folder, start/stop, PC2's address, the files, the downloads | `D133Share.tsx`, `d133-types.ts`, `d133.css`, `index.mjs` `/api/d133/share*` | tsc clean; routes: node `d133-share.test` (real host, incl. 403 for a non-local Origin); **rendered in Chromium and looked at**: empty folder, sharing with a finished download of 200 MB, the folder remembered after a host restart and not shared until Start |
+| Same style as Board and Stream | same components (`st-card`, `Btn`, `Pill`, `Bar`, `native-performance-table`) | tsc; the Share section was looked at on its own, not side by side with the other sections |
 | Downloads shown with progress, resume offset, speed, state | `serve.mjs` `transfers()` -> `D133Share.tsx` | node `serve.test`, `share.test` |
 | The board is not changed | `git diff 1aed2521..HEAD --stat` touches only `strata-host/` and the workflow | git |
 | 200 MB video | whole-file path on loopback: 200 MB, SHA-256 in 0.2 s, download 0.8 s, identical (`cmp`), process memory +13 MB (streamed) | loopback only |
@@ -68,4 +68,4 @@ GET/HEAD is 405 (no upload), no CORS header, strict CSP. The Strata host (chat, 
 * **Speed through the board.** The ramp test showed no UDP loss up to 20 Mbit/s; TCP through lwIP forwarding and the AIC8800 has not been measured. Watch the
   board's counters (`netmon`, the interface table, "Refused") during a download; a 200 MB file takes about 80 s at 20 Mbit/s, 160 s at 10 Mbit/s.
 * PC1's firewall and routes, and PC2 reaching the page, as described above.
-* A browser (Chrome/Edge/Firefox) downloading 200 MB and resuming an interrupted download by itself: the server supports it (Range, ETag), the browsers have not been tried.
+* Firefox / Edge, and a browser resuming an interrupted download by itself: the server supports it (Range, ETag); Chromium was only tried for a complete download.
