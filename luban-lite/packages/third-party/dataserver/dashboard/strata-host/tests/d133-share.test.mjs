@@ -22,8 +22,10 @@ test('the share through the real host: set the folder, start, PC2 side lists and
   const child = spawn(process.execPath, ['server/index.mjs'], { cwd, env: { ...process.env, STRATA_HOME: home, STRATA_PORT: String(port), STRATA_MODELS_DIR: join(home, 'm'), D133_SHARE_PORT: String(await freePort()) } });
   t.after(() => child.kill());
   let log = ''; child.stdout.on('data', d => { log += d; }); child.stderr.on('data', d => { log += d; });
-  for (let i = 0; i < 300 && !/strata host\s+·/.test(log); i++) await new Promise(r => setTimeout(r, 100));
-  assert.match(log, /strata host\s+·/, log);
+  // The banner is printed before the host listens, so wait for the port itself.
+  let up = false;
+  for (let i = 0; i < 300 && !up; i++) { up = await call(port, '/api/d133/share').then(() => true, () => false); if (!up) await new Promise(r => setTimeout(r, 100)); }
+  assert.ok(up, 'the host did not start listening:\n' + log);
 
   let s = (await call(port, '/api/d133/share')).json();
   assert.equal(s.dir, null); assert.equal(s.listening, false); assert.deepEqual(s.files, []);
