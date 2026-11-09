@@ -99,3 +99,43 @@ test('POST/PUT/DELETE are 405; traversal, missing file and directories are refus
   assert.equal((await get('sub')).status, 404);
   const e = await get('empty.bin'); assert.equal(e.status, 200); assert.equal(e.body.length, 0);
 });
+
+/* ---- speed cap ---- */
+
+test('the cap holds a download to the limit (8 Mbit/s: 3 MB in about 3 s)', async () => {
+  const dl2 = createDownloads({ getRoot: () => root, catalog, maxMbit: 8 });
+  const s2 = http.createServer((q, r) => dl2.handle(q, r, decodeURIComponent(q.url.slice(1)))); await new Promise(r => s2.listen(0, '127.0.0.1', r));
+  const t0 = Date.now();
+  const r = await new Promise((res, rej) => http.get({ host: '127.0.0.1', port: s2.address().port, path: '/big.mp4', headers: { range: 'bytes=0-2999999' } }, x => { const c = []; x.on('data', d => c.push(d)); x.on('end', () => res(Buffer.concat(c))); }).on('error', rej));
+  const sec = (Date.now() - t0) / 1000, mbit = r.length * 8 / 1e6 / sec;
+  s2.close();
+  assert.equal(r.length, 3000000); assert.ok(r.equals(big.subarray(0, 3000000)));              // still the exact bytes
+  assert.ok(mbit > 6.4 && mbit < 9.2, `measured ${mbit.toFixed(2)} Mbit/s`);
+  assert.ok(dl2.transfers()[0].mbit > 6 && dl2.transfers()[0].mbit < 9.5, 'the transfer record shows the capped speed');
+});
+
+test('the cap is shared: two downloads at once together stay within it', async () => {
+  const dl2 = createDownloads({ getRoot: () => root, catalog, maxMbit: 16 });
+  const s2 = http.createServer((q, r) => dl2.handle(q, r, decodeURIComponent(q.url.slice(1)))); await new Promise(r => s2.listen(0, '127.0.0.1', r));
+  const one = () => new Promise((res, rej) => http.get({ host: '127.0.0.1', port: s2.address().port, path: '/big.mp4', headers: { range: 'bytes=0-1999999' } }, x => { let n = 0; x.on('data', d => { n += d.length; }); x.on('end', () => res(n)); }).on('error', rej));
+  const t0 = Date.now(); const got = await Promise.all([one(), one()]); const sec = (Date.now() - t0) / 1000;
+  s2.close();
+  const total = got.reduce((a, b) => a + b) * 8 / 1e6 / sec;
+  assert.deepEqual(got, [2000000, 2000000]); assert.ok(total > 12.8 && total < 18.4, `together ${total.toFixed(2)} Mbit/s`);
+});
+
+test('the limit can change while a download runs (slow, then no limit: done fast)', async () => {
+  const dl2 = createDownloads({ getRoot: () => root, catalog, maxMbit: 4 });
+  const s2 = http.createServer((q, r) => dl2.handle(q, r, decodeURIComponent(q.url.slice(1)))); await new Promise(r => s2.listen(0, '127.0.0.1', r));
+  const t0 = Date.now();
+  const done = new Promise((res, rej) => http.get({ host: '127.0.0.1', port: s2.address().port, path: '/big.mp4' }, x => { let n = 0; x.on('data', d => { n += d.length; }); x.on('end', () => res(n)); }).on('error', rej));
+  await new Promise(r => setTimeout(r, 600)); assert.equal(dl2.limitMbit(), 4);
+  dl2.setLimit(0); assert.equal(dl2.limitMbit(), 0);
+  assert.equal(await done, big.length); s2.close();
+  assert.ok(Date.now() - t0 < 5000, 'at 4 Mbit/s the 8 MB file alone would take 16 s');
+});
+
+test('0, negative and junk mean no limit', () => {
+  const d = createDownloads({ getRoot: () => root, maxMbit: 20 }); assert.equal(d.limitMbit(), 20);
+  for (const v of [0, -5, NaN, Infinity, undefined]) { d.setLimit(v); assert.equal(d.limitMbit(), 0, String(v)); }
+});

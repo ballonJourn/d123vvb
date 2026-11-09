@@ -7,10 +7,13 @@
  *    together two versions of a file that changed in between.
  *  - ETag and Last-Modified come from size and mtime; X-Content-SHA256 is added when the catalog knows it.
  *  - Every transfer is kept (the last 50): peer, byte range, bytes sent, speed, state active/done/aborted.
+ *  - Speed cap: one limit (Mbit/s) for all downloads together, 0 = none. Data goes out in 16 KB pieces that are
+ *    scheduled one after the other (no bursts, nothing saved up while idle), so the packet rate through the board
+ *    stays even. The limit can change while downloads run. "sent" counts what was handed to the socket.
  */
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { pipeline } from 'node:stream';
+import { pipeline, Transform } from 'node:stream';
 import { resolveShared, PathError } from './paths.mjs';
 
 /** null: no (usable) Range header, serve everything. 'invalid': 416. else { start, end } inclusive. */
@@ -35,10 +38,25 @@ function attachment(name) {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(base).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`;
 }
 
-export function createDownloads({ getRoot, catalog = null, keep = 50, now = Date.now }) {
+const SLICE = 16 * 1024;
+const toBytesPerSec = mbit => (Number.isFinite(mbit) && mbit > 0 ? mbit * 1e6 / 8 : 0);
+
+export function createDownloads({ getRoot, catalog = null, keep = 50, now = Date.now, maxMbit = 0, clock = () => performance.now() }) {
   const records = [];
   let nextId = 1;
   let notify = null;
+  let limit = Number.isFinite(maxMbit) && maxMbit > 0 ? maxMbit : 0;       // Mbit/s, 0 = unlimited
+  let nextFree = 0;                                                         // when the line is free for the next piece (clock ms)
+
+  /** Milliseconds to wait before `n` more bytes may leave; books the time they take. */
+  function delayFor(n) {
+    const rate = toBytesPerSec(limit);
+    if (!rate) return 0;
+    const t = clock(), start = Math.max(t, nextFree);
+    nextFree = start + n / rate * 1000;
+    return start - t;
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   function speedOf(t) {
     const end = t.endedAt ?? now();
@@ -46,6 +64,31 @@ export function createDownloads({ getRoot, catalog = null, keep = 50, now = Date
     const s = t.samples[0];
     const dt = (end - s[0]) / 1000;
     return dt > 0.2 ? (t.sent - s[1]) / dt * 8 / 1e6 : 0;
+  }
+
+  function count(t, n) {
+    t.sent += n;
+    const at = now(), last = t.samples[t.samples.length - 1];
+    if (at - last[0] >= 250) { t.samples.push([at, t.sent]); while (t.samples.length > 1 && at - t.samples[0][0] > 3000) t.samples.shift(); }
+  }
+
+  /** Passes the file through at the cap; counts what it lets through. */
+  function pace(t) {
+    return new Transform({
+      highWaterMark: SLICE,
+      async transform(chunk, _enc, cb) {
+        try {
+          if (!limit) { this.push(chunk); count(t, chunk.length); return cb(); }
+          for (let o = 0; o < chunk.length; o += SLICE) {
+            const piece = chunk.subarray(o, Math.min(o + SLICE, chunk.length));
+            const wait = delayFor(piece.length);
+            if (wait > 1) await sleep(wait);
+            this.push(piece); count(t, piece.length);
+          }
+          cb();
+        } catch (e) { cb(e); }
+      },
+    });
   }
 
   function track(req, name, start, end) {
@@ -90,12 +133,7 @@ export function createDownloads({ getRoot, catalog = null, keep = 50, now = Date
 
     const t = track(req, name, start, end);
     const rs = createReadStream(path, { start, end, highWaterMark: 256 * 1024 });
-    rs.on('data', b => {
-      t.sent += b.length;
-      const at = now(), last = t.samples[t.samples.length - 1];
-      if (at - last[0] >= 250) { t.samples.push([at, t.sent]); while (t.samples.length > 1 && at - t.samples[0][0] > 3000) t.samples.shift(); }
-    });
-    pipeline(rs, res, () => {});
+    pipeline(rs, pace(t), res, () => {});
     res.on('close', () => {
       t.endedAt = now();
       t.state = t.sent >= t.total && res.writableFinished ? 'done' : 'aborted';
@@ -109,6 +147,9 @@ export function createDownloads({ getRoot, catalog = null, keep = 50, now = Date
       return records.slice().reverse().map(t => ({ id: t.id, name: t.name, peer: t.peer, start: t.start, end: t.end, total: t.total, sent: t.sent, state: t.state, startedAt: t.startedAt, endedAt: t.endedAt, mbit: Number(speedOf(t).toFixed(2)) }));
     },
     active() { return records.filter(t => t.state === 'active').length; },
+    limitMbit() { return limit; },
+    /** Mbit/s for all downloads together (0 = none); applies to downloads already running. */
+    setLimit(mbit) { limit = Number.isFinite(mbit) && mbit > 0 ? mbit : 0; nextFree = 0; },
     set onChange(fn) { notify = fn; },
   };
 }
