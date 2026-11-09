@@ -61,3 +61,41 @@ test('start() uses the free port that findPort chose', async () => {
   const s = createShare({ dir, host: '127.0.0.1', port: 1, findPort: async () => 0 });
   const c = await s.start(); assert.ok(c.port > 1); await s.stop();
 });
+
+/* ---- speed cap setting ---- */
+import { parseLimit, DEFAULT_LIMIT_MBIT } from '../share.mjs';
+
+test('the cap defaults to 20 Mbit/s and reaches the downloads', async () => {
+  assert.equal(DEFAULT_LIMIT_MBIT, 20);
+  const { dir } = fresh(); const { mkdirSync } = await import('node:fs'); mkdirSync(dir);
+  const s = createShare({ dir });
+  assert.equal(s.config().limitMbit, 20); assert.equal(s.downloads.limitMbit(), 20); assert.equal((await s.state()).limitMbit, 20);
+});
+
+test('setLimit: numbers and numeric strings, 0 = no limit, junk is refused and changes nothing', async () => {
+  const { dir } = fresh(); const { mkdirSync } = await import('node:fs'); mkdirSync(dir);
+  const s = createShare({ dir });
+  assert.equal(s.setLimit(5).limitMbit, 5); assert.equal(s.downloads.limitMbit(), 5);
+  assert.equal(s.setLimit('12.5').limitMbit, 12.5);
+  assert.equal(s.setLimit(0).limitMbit, 0); assert.equal(s.downloads.limitMbit(), 0);
+  for (const bad of [-1, 'abc', '', '  ', NaN, Infinity, null, undefined, 10001, {}, []]) assert.throws(() => s.setLimit(bad), ShareError, String(bad));
+  assert.equal(s.config().limitMbit, 0);
+  assert.equal(parseLimit(' 7 '), 7);
+});
+
+test('the cap is remembered across restarts; the option wins for one run and is not saved', async () => {
+  const { dir, stateFile } = fresh(); const { mkdirSync } = await import('node:fs'); mkdirSync(dir);
+  createShare({ dir, stateFile }).setLimit(8);
+  assert.equal(createShare({ stateFile }).config().limitMbit, 8);
+  const once = createShare({ stateFile, maxMbit: 3 }); assert.equal(once.config().limitMbit, 3);
+  assert.equal(createShare({ stateFile }).config().limitMbit, 8);                   // not saved by the option alone
+  assert.equal(createShare({ stateFile, maxMbit: 0 }).config().limitMbit, 0);       // 0 = no limit is a valid choice
+  const warn = console.warn; console.warn = () => {}; try { assert.equal(createShare({ stateFile, maxMbit: 'junk' }).config().limitMbit, 8); } finally { console.warn = warn; }
+  writeFileSync(stateFile, JSON.stringify({ dir, limitMbit: 'garbage' })); assert.equal(createShare({ stateFile }).config().limitMbit, 20);   // damaged file: the default
+});
+
+test('the folder setting and the cap live in one file without overwriting each other', async () => {
+  const { dir, stateFile } = fresh(); const { mkdirSync } = await import('node:fs'); mkdirSync(dir);
+  const s = createShare({ stateFile }); s.setLimit(9); s.setDir(dir);
+  const saved = JSON.parse(readFileSync(stateFile, 'utf8')); assert.deepEqual(saved, { dir, limitMbit: 9 });
+});

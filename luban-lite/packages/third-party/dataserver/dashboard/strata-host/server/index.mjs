@@ -968,6 +968,7 @@ const d133share = createShare({
   port: Number(process.env.D133_SHARE_PORT ?? PORT + 3),
   findPort: p => findFreePort(p, '0.0.0.0', { skip: [PORT, sharePort, tunnelPort] }),
   autostart: process.env.D133_SHARE_AUTOSTART === '1',
+  maxMbit: process.env.D133_SHARE_MAX_MBIT ? Number(process.env.D133_SHARE_MAX_MBIT) : undefined,   // Mbit/s for all downloads together; 0 = none; default 20
 });
 const d133stream = createStreamEngine({ peekBoard: () => d133.boardPeek(), ingressIf: process.env.D133_INGRESS_IF || undefined, egressIf: process.env.D133_EGRESS_IF || undefined });
 await cloudflare.inspect();
@@ -1651,6 +1652,10 @@ async function api(req, res, path, method, url) {
   if (path === '/api/d133/share' && method === 'GET') return json(res, 200, await d133share.state());
   if (path === '/api/d133/share/dir' && method === 'POST') {
     try { d133share.setDir((await readBody(req)).dir); return json(res, 200, await d133share.state()); }
+    catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  if (path === '/api/d133/share/limit' && method === 'POST') {
+    try { d133share.setLimit((await readBody(req)).mbit); return json(res, 200, await d133share.state()); }
     catch (e) { return error(res, e.status ?? 500, e.message); }
   }
   if (path === '/api/d133/share/start' && method === 'POST') {

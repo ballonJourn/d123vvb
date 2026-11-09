@@ -32,6 +32,10 @@ test('the share through the real host: set the folder, start, PC2 side lists and
   s = (await call(port, '/api/d133/share/dir', { method: 'POST', body: { dir: folder } })).json();
   assert.equal(s.dir, folder); assert.deepEqual(s.files.map(f => f.name), ['demo.mp4']); assert.equal(s.listening, false);
 
+  assert.equal(s.limitMbit, 20);                                                                                // the default cap
+  assert.equal((await call(port, '/api/d133/share/limit', { method: 'POST', body: { mbit: 'fast' } })).status, 400);
+  assert.equal((await call(port, '/api/d133/share/limit', { method: 'POST', body: { mbit: 0 }, headers: { origin: 'http://192.168.169.2:8820' } })).status, 403);
+  s = (await call(port, '/api/d133/share/limit', { method: 'POST', body: { mbit: 0 } })).json(); assert.equal(s.limitMbit, 0);      // no cap: the test file is tiny anyway
   s = (await call(port, '/api/d133/share/start', { method: 'POST' })).json();
   assert.equal(s.listening, true); assert.ok(s.port > 0);
   const pc2 = s.port;

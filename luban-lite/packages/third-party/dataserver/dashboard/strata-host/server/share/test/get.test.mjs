@@ -17,7 +17,7 @@ const work = mkdtempSync(join(tmpdir(), 'share-get-'));
 const dir = join(work, 'share'); mkdirSync(dir); mkdirSync(join(dir, 'clips'));
 const video = randomBytes(6 * 1024 * 1024 + 321);
 writeFileSync(join(dir, 'demo.mp4'), video); writeFileSync(join(dir, 'clips', 'short.mp4'), 'short clip');
-const share = createShare({ dir, host: '127.0.0.1', port: 0 });
+const share = createShare({ dir, host: '127.0.0.1', port: 0, maxMbit: 0 });   // no cap: these tests move whole files
 const { port } = await share.start();
 await share.state(); await share.catalog.whenIdle();
 const base = `http://127.0.0.1:${port}`;
