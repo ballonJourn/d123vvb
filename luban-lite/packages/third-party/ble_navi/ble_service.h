@@ -59,6 +59,8 @@ void ble_navi_release(uint8_t layer);     /* called by disp_sink after blit */
 void ble_navi_on_erya_write(uint16_t uuid16, const uint8_t *b, uint16_t n);
 void ble_navi_on_erya_subscribe(uint16_t uuid16);
 uint16_t ble_navi_erya_read(uint16_t uuid16, uint8_t *out, uint16_t cap);
+/* per-picture log lines are due for the current picture (BLE_NAVI_ERYA_LOG_EVERY) */
+int ble_navi_pic_log_due(void);
 /* backend reports the identity address once synced: "6C21A22E66B8" */
 void ble_navi_erya_set_mac(const char *mac12);
 #endif

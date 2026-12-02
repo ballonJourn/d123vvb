@@ -228,6 +228,19 @@ config BLE_NAVI_ERYA_LOG
     bool "Log every protocol step on the console (reads, writes, notifies, pictures)"
     default y
 
+config BLE_NAVI_ERYA_LOG_EVERY
+    int "Print the per-picture lines for every Nth picture only"
+    range 1 1000
+    default 1
+    depends on BLE_NAVI_ERYA_LOG
+    help
+      Each picture prints "picture start", "picture complete" and the [disp]
+      line, about 350 bytes. At 10 fps that is 3.5 KB/s on a 115200 baud
+      console (11.5 KB/s at most), and the first two are printed from the
+      NimBLE host thread, which waits while the console UART drains. 10
+      prints one picture in ten; protocol steps, errors and dropped pictures
+      are still printed every time. "ble_navi log <n>" changes it at run time.
+
 config BLE_NAVI_ERYA_MAX_PIC_BYTES
     int "Largest accepted picture (bytes)"
     default 524288

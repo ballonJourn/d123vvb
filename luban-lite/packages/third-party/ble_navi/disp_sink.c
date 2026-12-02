@@ -496,6 +496,9 @@ static int lv_show_jpeg_src(struct disp_msg *m)
         L->jbuf[prev] = NULL;
     }
     s_st.last_blit_ms = now_ms() - t;
+#ifdef BLE_NAVI_ERYA
+    if (ble_navi_pic_log_due())
+#endif
     rt_kprintf("[disp] JPEG %ux%u -> LVGL image (lv_mpp_dec) at (%d,%d)\n", w, h, f->x, f->y);
     return 0;
 }

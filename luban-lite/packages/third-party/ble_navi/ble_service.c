@@ -132,6 +132,18 @@ static volatile uint8_t s_nodisp;
 /* the last 16 pictures: delivered frame rate, link speed, gap (BLE host thread
  * writes, the shell reads: a torn read only skews one printed line) */
 static struct pic_stats s_pics;
+#ifndef BLE_NAVI_ERYA_LOG_EVERY
+#define BLE_NAVI_ERYA_LOG_EVERY 1
+#endif
+static volatile uint16_t s_log_every = BLE_NAVI_ERYA_LOG_EVERY;
+/* the picture being received (or just completed) is one to log: decided
+ * from the count of pictures started, so start / complete / [disp] agree */
+static uint32_t s_pics_started;
+int ble_navi_pic_log_due(void)
+{
+    uint16_t n = s_log_every ? s_log_every : 1;
+    return (s_pics_started % n) == 1 % n;
+}
 
 static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
 {
@@ -165,6 +177,7 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
         uint32_t pe_x10 = (ms && ci_us) ? pk * ci_us / ms / 100u : 0;
         struct pic_rate r;
         pic_stats_rate(&s_pics, 0, &r);
+        if (ble_navi_pic_log_due())
         ERYA_LOG("[erya] AAA7 picture complete: %u bytes in %u ms (%u KB/s, %u pkts, %u us/pkt, "
                  "%u.%u pkts/event), gap %u ms, %u.%u fps, JPEG %s -> display\n",
                  len, ms, ms ? len * 1000u / ms / 1024u : 0, pk, pk ? ms * 1000u / pk : 0,
@@ -252,7 +265,7 @@ void ble_navi_on_erya_write(uint16_t uuid, const uint8_t *b, uint16_t n)
 #ifdef BLE_NAVI_ERYA_LOG
     if (uuid == ERYA_UUID_AAA5)
         rt_kprintf("[erya] phone type = %d (0 Android, 1 iOS)\n", e->phone);
-    if (next0 < 1 && e->pic_next >= 1)
+    if (next0 < 1 && e->pic_next >= 1 && (++s_pics_started, ble_navi_pic_log_due()))
         rt_kprintf("[erya] AAA7 picture start: sum=%u size=%u (first packet %u bytes)\n",
                    e->pic_sum, e->pic_size, e->pic_got);
     if (e->st.pics_lost != lost0)
@@ -577,6 +590,15 @@ static int cmd_ble_navi(int argc, char **argv)
                    lat, to, rc);
         return 0;
     }
+#ifdef BLE_NAVI_ERYA
+    if (argc >= 2 && !strcmp(argv[1], "log")) {
+        /* "ble_navi log [n]": per-picture lines for every nth picture */
+        if (argc >= 3 && atoi(argv[2]) >= 1)
+            s_log_every = (uint16_t)atoi(argv[2]);
+        rt_kprintf("log: per-picture lines for 1 picture in %u\n", s_log_every);
+        return 0;
+    }
+#endif
     if (argc >= 2 && !strcmp(argv[1], "ce")) {
         /* "ble_navi ce [n]": max_ce_len of the next "ble_navi conn" request,
          * 0.625 ms units; 0 = NimBLE default, 65535 = whole interval */
@@ -658,4 +680,4 @@ static int cmd_ble_navi(int argc, char **argv)
     disp_sink_dump_stats();
     return 0;
 }
-MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn|l2cap min max [lat to]|ce [n]] - BLE navigation image receiver);
+MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn|l2cap min max [lat to]|ce [n]|log [n]] - BLE navigation image receiver);
