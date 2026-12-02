@@ -8,6 +8,9 @@
 #include "aic_core.h"
 #include "ble_service.h"
 #include "disp_sink.h"
+#ifdef BLE_NAVI_ERYA
+#include "pic_stats.h"
+#endif
 #include <rtdevice.h>
 #include <time.h>
 
@@ -126,6 +129,9 @@ static int erya_notify(void *ctx, uint16_t uuid, const uint8_t *b, uint16_t n)
 /* msh "ble_navi nodisp on": pictures are received and logged but not shown,
  * to tell the link speed from the cost of decoding / drawing them */
 static volatile uint8_t s_nodisp;
+/* the last 16 pictures: delivered frame rate, link speed, gap (BLE host thread
+ * writes, the shell reads: a torn read only skews one printed line) */
+static struct pic_stats s_pics;
 
 static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
 {
@@ -141,6 +147,11 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
     f.data = buf;
     f.len = len;
     f.rx_ms = ops_now(NULL);
+    {
+        uint16_t jw = 0, jh = 0;
+        pic_jpeg_size(buf, len, &jw, &jh);
+        pic_stats_add(&s_pics, g_ble_navi.erya.pic_t0, f.rx_ms, len, jw, jh);
+    }
 #ifdef BLE_NAVI_ERYA_LOG       /* ms / pk are only used by the log line */
     {
         /* receive speed of this picture: tells the link (phone + air + HCI UART)
@@ -360,6 +371,7 @@ void ble_navi_on_disconnect(void)
     chronos_nav_on_disconnect(&g_ble_navi.chronos);
 #ifdef BLE_NAVI_ERYA
     erya_on_disconnect(&g_ble_navi.erya);
+    pic_stats_reset(&s_pics);       /* the next connection starts its own rate */
 #endif
     if (s_chronos_timer)
         rt_timer_stop(s_chronos_timer);
@@ -561,6 +573,14 @@ static int cmd_ble_navi(int argc, char **argv)
                    e->st.pics_alloc_fail, e->st.pkts, e->st.last_pic_bytes, e->st.last_pic_ms,
                    e->st.navi_msgs, e->st.frames_ey, e->st.frames_eb, e->st.bad_magic,
                    e->st.json_err);
+        struct pic_rate r;
+        if (pic_stats_rate(&s_pics, 0, &r))
+            rt_kprintf("erya rate (last %u pictures): %u.%u fps, link %u KB/s, %u B/picture "
+                       "(%u B per 1000 px), receive %u ms + gap %u ms\n",
+                       r.pics, r.fps_x10 / 10, r.fps_x10 % 10, r.link_Bps / 1024, r.bytes,
+                       r.bytes_per_kpx, r.xfer_ms, r.gap_ms);
+        else
+            rt_kprintf("erya rate: fewer than 2 pictures yet\n");
         rt_kprintf("erya display: %s\n", s_nodisp ? "OFF (ble_navi nodisp off to restore)" : "on");
         rt_kprintf("erya activate=%d (msgs %u) time_utc=%u tz=%d (msgs %u) unknown_fun=%u key=%s\n",
                    e->activate, e->st.activate_msgs, e->time_utc, e->time_tz, e->st.time_msgs,

@@ -11,7 +11,7 @@ disp_sink.c
 ''')
 path = [cwd]
 if GetDepend(['BLE_NAVI_ERYA']):
-    src += ['erya_proto.c', 'erya_json.c']
+    src += ['erya_proto.c', 'erya_json.c', 'pic_stats.c']
     # cJSON: SDK package if enabled, else the copy the application builds
     if not GetDepend(['LPKG_USING_CJSON']):
         import os
