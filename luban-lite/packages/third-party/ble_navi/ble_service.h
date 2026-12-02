@@ -80,6 +80,8 @@ int  ble_port_notify_erya(uint16_t uuid16, const uint8_t *b, uint16_t n);
 int  ble_port_request_phy(uint8_t phy_mask);            /* 1=1M 2=2M 4=coded */
 int  ble_port_request_conn(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16_t to);
 void ble_port_refresh_link(struct ble_navi_link *l);    /* read current params */
+/* same parameters through L2CAP signalling; answer logged by the backend */
+int ble_port_request_l2cap(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16_t to);
 /* max_ce_len (0.625 ms units) put in our connection update requests */
 void ble_port_set_max_ce_len(uint16_t v);
 uint16_t ble_port_get_max_ce_len(void);

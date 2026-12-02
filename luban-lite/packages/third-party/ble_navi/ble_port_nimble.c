@@ -35,17 +35,16 @@
 #else
 #define BNI_MAX_CE_LEN 0
 #endif
-#ifdef BLE_NAVI_CONN_L2CAP_FALLBACK    /* Kconfig bool */
-static struct ble_gap_upd_params s_req;   /* last ble_port_request_conn() */
-static uint8_t s_req_pending;             /* its CONN_UPDATE event is still due */
-static uint8_t s_req_l2cap_tried;         /* one L2CAP retry per connection */
-
 static void l2cap_upd_cb(uint16_t conn, int status, void *arg)
 {
     (void)conn; (void)arg;
     rt_kprintf("[nimble] link tune: L2CAP conn param update %s (status %d)\n",
                status == 0 ? "accepted" : "rejected", status);
 }
+#ifdef BLE_NAVI_CONN_L2CAP_FALLBACK    /* Kconfig bool */
+static struct ble_gap_upd_params s_req;   /* last ble_port_request_conn() */
+static uint8_t s_req_pending;             /* its CONN_UPDATE event is still due */
+static uint8_t s_req_l2cap_tried;         /* one L2CAP retry per connection */
 #endif
 #ifndef BLE_NAVI_PREF_MTU
 #define BLE_NAVI_PREF_MTU 247
@@ -279,6 +278,19 @@ int ble_port_request_conn(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16
         s_req_pending = 0;          /* no event will come */
 #endif
     return rc;
+}
+
+/* L2CAP connection parameter update request (peripheral -> central): the
+ * phone's host decides, not its controller as for the LL request */
+int ble_port_request_l2cap(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16_t to)
+{
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE)
+        return BLE_HS_ENOTCONN;
+    struct ble_l2cap_sig_update_params lp = {
+        .itvl_min = min_ci, .itvl_max = max_ci,
+        .slave_latency = lat, .timeout_multiplier = to,
+    };
+    return ble_l2cap_sig_update(s_conn, &lp, l2cap_upd_cb, NULL);
 }
 
 void ble_port_refresh_link(struct ble_navi_link *l)
