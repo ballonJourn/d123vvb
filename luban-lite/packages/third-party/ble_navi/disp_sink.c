@@ -47,7 +47,9 @@ static struct {
     uint32_t last_decode_ms, last_blit_ms;
 } s_st;
 
-static uint32_t now_ms(void) { return rt_tick_get() * 1000 / RT_TICK_PER_SECOND; }
+/* rt_tick_get() * 1000 overflowed 32 bit every 71.6 min at 1000 Hz (same
+ * fix as ops_now() in ble_service.c, d133bleNavi 0a827fe) */
+static uint32_t now_ms(void) { return (uint32_t)rt_tick_get_millisecond(); }
 
 #ifndef BLE_NAVI_DISP_LVGL
 /* current visible UI buffer; with AIC_PAN_DISPLAY we draw into the shown one
