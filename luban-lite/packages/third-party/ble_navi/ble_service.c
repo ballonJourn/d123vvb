@@ -151,6 +151,21 @@ static void tune_setup(uint16_t target_fps_x10, uint16_t max_w, uint16_t max_h)
     pic_tune_init(&s_tune, &c);
 }
 
+/* point the tuner at the size asked right now (it may differ from the top of
+ * the ladder after a run-time change); a size not on the ladder: ask the top */
+static void tune_sync_cur(void)
+{
+    struct erya *e = &g_ble_navi.erya;
+    for (unsigned i = 0; i < s_tune.n_sizes; i++)
+        if (s_tune.sizes[i].w == e->cfg.pic_w && s_tune.sizes[i].h == e->cfg.pic_h) {
+            s_tune.cur = (uint8_t)i;
+            return;
+        }
+    s_tune.cur = (uint8_t)(s_tune.n_sizes - 1);
+    erya_set_pic(e, s_tune.sizes[s_tune.cur].w, s_tune.sizes[s_tune.cur].h, e->cfg.pic_q,
+                 e->cfg.pic_type);
+}
+
 /* after every picture (BLE host thread): maybe ask the phone for another size */
 static void tune_after_picture(uint16_t jw, uint16_t jh, uint32_t now)
 {
@@ -570,6 +585,11 @@ static int cmd_ble_navi(int argc, char **argv)
                 return -1;
             }
             rt_kprintf("pic: AAA6 notified, look at the size of the phone's next pictures\n");
+            if (s_tune.cfg.target_fps_x10) {
+                s_tune.cfg.target_fps_x10 = 0;      /* a size by hand: the tuner stops */
+                rt_kprintf("pic: frame rate target off, \"ble_navi fps <n>\" turns it on again "
+                           "with this picture as the largest\n");
+            }
         }
         rt_kprintf("pic: asked from the phone %ux%u q=%u (JPEG quality %u) type %s, decoded %u KB in CMA\n",
                    c->pic_w, c->pic_h, c->pic_q, c->pic_q - 100u, c->pic_type,
@@ -630,6 +650,28 @@ static int cmd_ble_navi(int argc, char **argv)
         return 0;
     }
 #ifdef BLE_NAVI_ERYA
+    if (argc >= 2 && !strcmp(argv[1], "fps")) {
+        /* "ble_navi fps <n>": frame rate target, 0 = off. The largest size is
+         * the one asked right now (Kconfig or "ble_navi pic"). */
+        if (argc >= 3) {
+            int n = atoi(argv[2]);
+            if (n < 0 || n > 30) {
+                rt_kprintf("fps: 0..30\n");
+                return -1;
+            }
+            struct erya_cfg *c = &b->erya.cfg;
+            tune_setup((uint16_t)(n * 10), c->pic_w, c->pic_h);
+            tune_sync_cur();
+        }
+        if (s_tune.cfg.target_fps_x10)
+            rt_kprintf("fps: target %u fps, sizes %ux%u .. %ux%u (%u), now %ux%u\n",
+                       s_tune.cfg.target_fps_x10 / 10, s_tune.sizes[0].w, s_tune.sizes[0].h,
+                       s_tune.sizes[s_tune.n_sizes - 1].w, s_tune.sizes[s_tune.n_sizes - 1].h,
+                       s_tune.n_sizes, s_tune.sizes[s_tune.cur].w, s_tune.sizes[s_tune.cur].h);
+        else
+            rt_kprintf("fps: target off\n");
+        return 0;
+    }
     if (argc >= 2 && !strcmp(argv[1], "log")) {
         /* "ble_navi log [n]": per-picture lines for every nth picture */
         if (argc >= 3 && atoi(argv[2]) >= 1)
@@ -727,4 +769,4 @@ static int cmd_ble_navi(int argc, char **argv)
     disp_sink_dump_stats();
     return 0;
 }
-MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn|l2cap min max [lat to]|ce [n]|log [n]] - BLE navigation image receiver);
+MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn|l2cap min max [lat to]|ce [n]|log [n]|fps [n]] - BLE navigation image receiver);
