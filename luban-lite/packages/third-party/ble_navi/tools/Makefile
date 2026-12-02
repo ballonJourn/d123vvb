@@ -12,7 +12,7 @@ erya_test: erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(FW)/erya_proto.h $
 	$(CC) $(CFLAGS) erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(CJSON)/cJSON.c -o $@
 
 clean:
-	rm -f erya_test erya_replay h4_fuzz pic_stats_test
+	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test
 .PHONY: erya clean
 
 # picture rate window (pic_stats.c)
@@ -21,6 +21,13 @@ pic: pic_stats_test
 pic_stats_test: pic_stats_test.c $(FW)/pic_stats.c $(FW)/pic_stats.h
 	$(CC) $(CFLAGS) pic_stats_test.c $(FW)/pic_stats.c -o $@
 .PHONY: pic
+
+# picture size tuner against a simulated phone (pic_tune.c)
+tune: pic_tune_test
+	./pic_tune_test
+pic_tune_test: pic_tune_test.c $(FW)/pic_tune.c $(FW)/pic_tune.h $(FW)/pic_stats.c
+	$(CC) $(CFLAGS) pic_tune_test.c $(FW)/pic_tune.c $(FW)/pic_stats.c -o $@
+.PHONY: tune
 
 # web/erya_sender.js -> firmware engine interop (needs node)
 JPG ?= ../web/sample_nav.jpg
