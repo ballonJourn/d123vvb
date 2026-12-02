@@ -427,6 +427,13 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
                    ev->conn_update_req.peer_params->itvl_max,
                    ev->conn_update_req.peer_params->latency,
                    ev->conn_update_req.peer_params->supervision_timeout);
+#ifdef BLE_NAVI_CONN_ANSWER_SHORTEST     /* Kconfig bool */
+        ev->conn_update_req.self_params->itvl_min = ev->conn_update_req.peer_params->itvl_min;
+        ev->conn_update_req.self_params->itvl_max = ev->conn_update_req.peer_params->itvl_min;
+        rt_kprintf("[nimble] answer: conn interval %u..%u (the shortest the phone offered)\n",
+                   ev->conn_update_req.self_params->itvl_min,
+                   ev->conn_update_req.self_params->itvl_max);
+#endif
         break;          /* self_params = peer_params already: accept as asked */
     case BLE_GAP_EVENT_PHY_UPDATE_COMPLETE:
         s_tx_phy = ev->phy_updated.tx_phy;

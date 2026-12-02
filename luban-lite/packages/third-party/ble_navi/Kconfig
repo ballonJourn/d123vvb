@@ -76,6 +76,18 @@ config BLE_NAVI_CONN_L2CAP_FALLBACK
       connection parameter update request (slave role), and the result is
       logged. Switch off to compare.
 
+config BLE_NAVI_CONN_ANSWER_SHORTEST
+    bool "When the phone proposes an interval range, answer with its shortest value"
+    default n
+    help
+      The phone (central) may start the LL connection parameters request
+      procedure with a range, e.g. 7.5..15 ms. The default answer accepts the
+      range as it is and the phone picks. With this option the answer is
+      min = max = the lowest value of the phone's own range: never outside
+      what the phone offered, but it steers it to the shortest interval,
+      i.e. more connection events per second. Log line:
+      "[nimble] answer: conn interval 6..6".
+
 config BLE_NAVI_CONN_INTERVAL_MIN_MS
     int "Lowest connection interval offered (ms, 0 = only the one above)"
     range 0 100
