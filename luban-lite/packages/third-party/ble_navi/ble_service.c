@@ -575,6 +575,15 @@ static int cmd_ble_navi(int argc, char **argv)
                    lat, to, rc);
         return 0;
     }
+    if (argc >= 2 && !strcmp(argv[1], "ce")) {
+        /* "ble_navi ce [n]": max_ce_len of the next "ble_navi conn" request,
+         * 0.625 ms units; 0 = NimBLE default, 65535 = whole interval */
+        if (argc >= 3)
+            ble_port_set_max_ce_len((uint16_t)strtoul(argv[2], NULL, 0));
+        rt_kprintf("ce: max_ce_len %u for the next connection update request (0 = none, 65535 = whole interval)\n",
+                   ble_port_get_max_ce_len());
+        return 0;
+    }
     if (argc >= 2 && !strcmp(argv[1], "psram")) {
         psram_alias_check();
         return 0;
@@ -628,4 +637,4 @@ static int cmd_ble_navi(int argc, char **argv)
     disp_sink_dump_stats();
     return 0;
 }
-MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn min max [lat to]] - BLE navigation image receiver);
+MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn min max [lat to]|ce [n]] - BLE navigation image receiver);

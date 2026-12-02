@@ -235,6 +235,11 @@ int ble_port_read_rssi(int8_t *rssi)
     return ble_gap_conn_rssi(s_conn, rssi);   /* waits for the controller's answer */
 }
 
+/* max_ce_len of our connection update requests: Kconfig default, "ble_navi ce" */
+static uint16_t s_max_ce_len = BNI_MAX_CE_LEN;
+void ble_port_set_max_ce_len(uint16_t v) { s_max_ce_len = v; }
+uint16_t ble_port_get_max_ce_len(void) { return s_max_ce_len; }
+
 /* our own LL connection update is in flight: its CONN_UPDATE event is next */
 static uint8_t s_own_upd;
 
@@ -261,7 +266,7 @@ int ble_port_request_conn(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16
     struct ble_gap_upd_params p = {
         .itvl_min = min_ci, .itvl_max = max_ci, .latency = lat,
         .supervision_timeout = to, .min_ce_len = 0,
-        .max_ce_len = BNI_MAX_CE_LEN,       /* esp-idf throughput_app: 0xFFFF */
+        .max_ce_len = s_max_ce_len,         /* esp-idf throughput_app: 0xFFFF */
     };
 #ifdef BLE_NAVI_CONN_L2CAP_FALLBACK
     s_req = p;
