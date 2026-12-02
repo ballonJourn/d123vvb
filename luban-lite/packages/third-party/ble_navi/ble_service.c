@@ -147,6 +147,8 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
     f.data = buf;
     f.len = len;
     f.rx_ms = ops_now(NULL);
+    uint32_t gap = s_pics.n ? g_ble_navi.erya.pic_t0 - s_pics.s[(s_pics.head + PIC_STATS_N - 1) % PIC_STATS_N].t_done
+                            : 0;
     {
         uint16_t jw = 0, jh = 0;
         pic_jpeg_size(buf, len, &jw, &jh);
@@ -155,12 +157,22 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
 #ifdef BLE_NAVI_ERYA_LOG       /* ms / pk are only used by the log line */
     {
         /* receive speed of this picture: tells the link (phone + air + HCI UART)
-         * from the display, which runs later in the "disp" / LVGL thread */
+         * from the display, which runs later in the "disp" / LVGL thread.
+         * pkts/event = packets per connection event (interval from the last
+         * connection update): how much the phone gets through per event. */
         uint32_t ms = g_ble_navi.erya.st.last_pic_ms, pk = g_ble_navi.erya.pic_sum;
-        ERYA_LOG("[erya] AAA7 picture complete: %u bytes in %u ms (%u KB/s, %u pkts, %u us/pkt), JPEG %s -> display\n",
+        uint32_t ci_us = (uint32_t)g_ble_navi.link.conn_interval * 1250u;
+        uint32_t pe_x10 = (ms && ci_us) ? pk * ci_us / ms / 100u : 0;
+        struct pic_rate r;
+        pic_stats_rate(&s_pics, 0, &r);
+        ERYA_LOG("[erya] AAA7 picture complete: %u bytes in %u ms (%u KB/s, %u pkts, %u us/pkt, "
+                 "%u.%u pkts/event), gap %u ms, %u.%u fps, JPEG %s -> display\n",
                  len, ms, ms ? len * 1000u / ms / 1024u : 0, pk, pk ? ms * 1000u / pk : 0,
+                 pe_x10 / 10, pe_x10 % 10, gap, r.fps_x10 / 10, r.fps_x10 % 10,
                  (len > 3 && buf[0] == 0xFF && buf[1] == 0xD8) ? "SOI ok" : "NO SOI (not a JPEG?)");
     }
+#else
+    (void)gap;
 #endif
     if (s_nodisp) {
         ops_free(NULL, buf);
