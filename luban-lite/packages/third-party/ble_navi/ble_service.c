@@ -405,6 +405,22 @@ int ble_navi_init(void)
         rt_kprintf("[ble_navi] already started\n");
         return 0;
     }
+    /* BT controller first: without it NimBLE never syncs and the only sign
+     * was a later "host reset" line. On failure nothing is set up, so
+     * "ble_navi start" can try again. */
+    static volatile int s_starting;
+    if (s_starting) {               /* autostart thread still waiting for the controller */
+        rt_kprintf("[ble_navi] start in progress\n");
+        return 0;
+    }
+    s_starting = 1;
+    int prc = ble_navi_bt_power_on();
+    s_starting = 0;
+    if (prc != 0) {
+        rt_kprintf("[ble_navi] BT controller bring-up failed (%d): BLE not started, "
+                   "\"ble_navi start\" retries\n", prc);
+        return prc;
+    }
     s_started = 1;
     memset(&b->link, 0, sizeof(b->link));
     b->link.conn_handle = 0xFFFF;
@@ -425,7 +441,6 @@ int ble_navi_init(void)
 #ifdef BLE_NAVI_ERYA
     erya_setup();
 #endif
-    ble_navi_bt_power_on();
     if (disp_sink_init() != 0)
         rt_kprintf("[ble_navi] display sink init failed, frames will be dropped\n");
     return ble_port_start(BLE_NAVI_DEV_NAME);
