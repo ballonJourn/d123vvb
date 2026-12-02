@@ -47,6 +47,7 @@ static struct {
     uint32_t last_decode_ms, last_blit_ms;
     /* frame received (rx_ms) -> handed to the screen: queue + poll wait */
     uint32_t lat_last, lat_max, lat_sum, lat_n;
+    uint32_t skipped;           /* replaced in the queue by a newer frame */
 } s_st;
 
 /* rt_tick_get() * 1000 overflowed 32 bit every 71.6 min at 1000 Hz (same
@@ -356,7 +357,6 @@ int disp_sink_init(void)
 #include "lvgl.h"
 
 #define LV_POLL_MS        30
-#define LV_FRAMES_PER_TICK 1        /* keep the LVGL thread responsive */
 
 struct lv_layer_img {
     lv_obj_t      *img;
@@ -580,14 +580,38 @@ static void handle(struct disp_msg *m)
         ble_navi_release(f->layer);
 }
 
+/* a queued frame that a newer one of the same layer replaces: never shown */
+static void drop_superseded(struct disp_msg *m)
+{
+    s_st.skipped++;
+    if (m->own_buf)
+        aicos_free_align(MEM_CMA, m->f.data);
+    else
+        ble_navi_release(m->f.layer);
+}
+
+/*
+ * Take everything queued; per layer only the newest frame is shown. When the
+ * LVGL thread falls behind (a long UI redraw), the screen jumps to the latest
+ * navigation picture instead of playing the backlog one per tick, which at
+ * 10 fps would add up to 4 x 100 ms of delay.
+ */
 static void lv_poll(lv_timer_t *t)
 {
     (void)t;
-    struct disp_msg m;
-    for (int n = 0; n < LV_FRAMES_PER_TICK; n++) {
-        if (!s_mq || rt_mq_recv(s_mq, &m, sizeof(m), 0) < 0)
-            break;
-        handle(&m);
+    struct disp_msg q[DISP_QUEUE_DEPTH];
+    int n = 0;
+    while (n < DISP_QUEUE_DEPTH && s_mq && rt_mq_recv(s_mq, &q[n], sizeof(q[n]), 0) >= 0)
+        n++;
+    for (int i = 0; i < n; i++) {
+        int newer = 0;
+        for (int j = i + 1; j < n; j++)
+            if (q[j].f.layer == q[i].f.layer)
+                newer = 1;
+        if (newer)
+            drop_superseded(&q[i]);
+        else
+            handle(&q[i]);
     }
 }
 
@@ -674,6 +698,8 @@ void disp_sink_dump_stats(void)
     rt_kprintf("disp frames=%u jpeg=%u rgb=%u icon=%u drops=%u err=%u decode=%ums blit=%ums\n",
                s_st.frames, s_st.jpeg, s_st.rgb, s_st.icon, s_st.drops, s_st.errors,
                s_st.last_decode_ms, s_st.last_blit_ms);
-    rt_kprintf("disp latency (received -> on screen): last %u ms, mean %u ms, max %u ms over %u frames\n",
-               s_st.lat_last, s_st.lat_n ? s_st.lat_sum / s_st.lat_n : 0, s_st.lat_max, s_st.lat_n);
+    rt_kprintf("disp latency (received -> on screen): last %u ms, mean %u ms, max %u ms over %u frames, "
+               "%u skipped for a newer one\n",
+               s_st.lat_last, s_st.lat_n ? s_st.lat_sum / s_st.lat_n : 0, s_st.lat_max, s_st.lat_n,
+               s_st.skipped);
 }
