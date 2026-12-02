@@ -356,7 +356,11 @@ int disp_sink_init(void)
  */
 #include "lvgl.h"
 
+#ifdef BLE_NAVI_DISP_POLL_MS
+#define LV_POLL_MS        BLE_NAVI_DISP_POLL_MS
+#else
 #define LV_POLL_MS        30
+#endif
 
 struct lv_layer_img {
     lv_obj_t      *img;

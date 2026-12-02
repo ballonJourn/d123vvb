@@ -142,6 +142,17 @@ config BLE_NAVI_DISP_LVGL
       LVGL thread; packages/artinchip/lvgl-ui/lv_demo.c does it in
       lv_user_gui_init().
 
+config BLE_NAVI_DISP_POLL_MS
+    int "LVGL mode: check for a new picture every N ms"
+    range 5 100
+    default 30
+    depends on BLE_NAVI_DISP_LVGL
+    help
+      Period of the lv_timer that takes received pictures into LVGL. A
+      picture waits on average half of it before LVGL gets it; at 10 fps
+      (100 ms per picture) 30 ms is up to a third of the frame time. 15
+      halves the wait; the timer itself costs little (a queue check).
+
 config BLE_NAVI_ERYA
     bool "尔雅 BLE 导航协议 Ver 1.2 (领骑摩托 app: 0xAAA1..0xAAAA, EY/EB frames)"
     default y
