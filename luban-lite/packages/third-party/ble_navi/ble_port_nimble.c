@@ -419,6 +419,15 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         }
 #endif
         break;
+    case BLE_GAP_EVENT_CONN_UPDATE_REQ:
+        /* the phone (central) starts the connection parameters request
+         * procedure: its range is the best hint of what it would accept */
+        rt_kprintf("[nimble] phone asks conn interval %u..%u (x1.25 ms) latency %u timeout %u\n",
+                   ev->conn_update_req.peer_params->itvl_min,
+                   ev->conn_update_req.peer_params->itvl_max,
+                   ev->conn_update_req.peer_params->latency,
+                   ev->conn_update_req.peer_params->supervision_timeout);
+        break;          /* self_params = peer_params already: accept as asked */
     case BLE_GAP_EVENT_PHY_UPDATE_COMPLETE:
         s_tx_phy = ev->phy_updated.tx_phy;
         s_rx_phy = ev->phy_updated.rx_phy;
