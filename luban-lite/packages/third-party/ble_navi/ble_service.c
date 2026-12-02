@@ -555,6 +555,26 @@ static int cmd_ble_navi(int argc, char **argv)
             rt_kprintf("rssi: read failed rc=%d (not connected, or the controller does not support Read RSSI)\n", rc);
         return 0;
     }
+    if (argc >= 2 && !strcmp(argv[1], "conn")) {
+        /* "ble_navi conn <min> <max> [latency] [timeout]": LL connection update
+         * request, interval in 1.25 ms units (6 = 7.5 ms, 12 = 15 ms), timeout
+         * in 10 ms units. The answer is the "[nimble] conn update" line. */
+        if (argc < 4) {
+            rt_kprintf("conn: ble_navi conn <min> <max> [latency] [timeout] (x1.25 ms, x10 ms)\n");
+            return -1;
+        }
+        int mn = atoi(argv[2]), mx = atoi(argv[3]);
+        int lat = argc >= 5 ? atoi(argv[4]) : 0, to = argc >= 6 ? atoi(argv[5]) : 400;
+        if (mn < 6 || mx > 3200 || mn > mx || lat < 0 || lat > 499 || to < 10 || to > 3200) {
+            rt_kprintf("conn: refused, interval 6..3200 and min <= max, latency 0..499, timeout 10..3200\n");
+            return -1;
+        }
+        int rc = ble_port_request_conn((uint16_t)mn, (uint16_t)mx, (uint16_t)lat, (uint16_t)to);
+        rt_kprintf("conn: request %d..%d (%d.%02d..%d.%02d ms) latency %d timeout %d0 ms rc=%d\n",
+                   mn, mx, mn * 125 / 100, mn * 125 % 100, mx * 125 / 100, mx * 125 % 100,
+                   lat, to, rc);
+        return 0;
+    }
     if (argc >= 2 && !strcmp(argv[1], "psram")) {
         psram_alias_check();
         return 0;
@@ -608,4 +628,4 @@ static int cmd_ble_navi(int argc, char **argv)
     disp_sink_dump_stats();
     return 0;
 }
-MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]] - BLE navigation image receiver);
+MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn min max [lat to]] - BLE navigation image receiver);
