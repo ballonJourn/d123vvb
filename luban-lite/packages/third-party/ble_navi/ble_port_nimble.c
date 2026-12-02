@@ -55,6 +55,8 @@ static void l2cap_upd_cb(uint16_t conn, int status, void *arg)
 #endif
 
 extern void ble_hs_thread_startup(void);   /* porting/npl/rtthread */
+#include "nimble/hci_common.h"
+#include "os/endian.h"
 extern void ble_store_config_init(void);
 
 static uint8_t  s_own_addr_type;
@@ -339,11 +341,13 @@ static void tune_link(uint16_t conn)
         ble_npl_callout_init(&s_tune_co, nimble_port_get_dflt_eventq(), tune_step, NULL);
         s_tune_inited = 1;
     }
-    /* DLE: 251 octets, 2120 us = 251B on 1M PHY (spec max). No instant. */
+    /* DLE: 251 octets, 2120 us = 251B on 1M PHY (spec max). No instant.
+     * What the link really uses arrives as LE Data Length Change (dle_event);
+     * until then the Core spec default of 27 octets applies. */
     int rc = ble_gap_set_data_len(conn, 251, 2120);
     if (rc) rt_kprintf("[nimble] set_data_len rc=%d\n", rc);
-    g_ble_navi.link.max_tx_octets = 251;
-    g_ble_navi.link.max_rx_octets = 251;
+    g_ble_navi.link.max_tx_octets = 27;
+    g_ble_navi.link.max_rx_octets = 27;
 
     s_tune_conn = conn;
     s_tune_stage = TUNE_WAIT;
@@ -442,6 +446,30 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
     }
     return 0;
 }
+
+#if MYNEWT_VAL(BLE_HS_GAP_UNHANDLED_HCI_EVENT)
+/* LE Data Length Change (subevent 0x07): the NimBLE host of this SDK has no
+ * handler for it, so it comes through the unhandled-event listener. */
+static struct ble_gap_event_listener s_dle_listener;
+
+static int dle_event(struct ble_gap_event *ev, void *arg)
+{
+    (void)arg;
+    if (ev->type != BLE_GAP_EVENT_UNHANDLED_HCI_EVENT || !ev->unhandled_hci.is_le_meta)
+        return 0;
+    const struct ble_hci_ev_le_subev_data_len_chg *d = ev->unhandled_hci.ev;
+    if (ev->unhandled_hci.length < sizeof(*d) || d->subev_code != BLE_HCI_LE_SUBEV_DATA_LEN_CHG)
+        return 0;
+    if (le16toh(d->conn_handle) == s_conn) {
+        g_ble_navi.link.max_tx_octets = le16toh(d->max_tx_octets);
+        g_ble_navi.link.max_rx_octets = le16toh(d->max_rx_octets);
+    }
+    rt_kprintf("[nimble] data length: tx %u B / %u us, rx %u B / %u us (handle %u)\n",
+               le16toh(d->max_tx_octets), le16toh(d->max_tx_time),
+               le16toh(d->max_rx_octets), le16toh(d->max_rx_time), le16toh(d->conn_handle));
+    return 0;
+}
+#endif
 
 static void advertise(void)
 {
@@ -548,6 +576,9 @@ int ble_port_start(const char *name)
     if (rc) { rt_kprintf("[nimble] gatt svc rc=%d\n", rc); return rc; }
     ble_svc_gap_device_name_set(name);
     ble_att_set_preferred_mtu(BLE_NAVI_PREF_MTU);
+#if MYNEWT_VAL(BLE_HS_GAP_UNHANDLED_HCI_EVENT)
+    ble_gap_event_listener_register(&s_dle_listener, dle_event, NULL);
+#endif
 
     ble_hs_thread_startup();
     return 0;

@@ -32,6 +32,10 @@ if GetDepend(['BLE_NAVI_BACKEND_NIMBLE']):
         blocks = 0
     if blocks:
         defs += ['MYNEWT_VAL_MSYS_1_BLOCK_COUNT=%d' % blocks]
+    # HCI events the host does not handle (LE Data Length Change among them)
+    # reach GAP listeners as BLE_GAP_EVENT_UNHANDLED_HCI_EVENT: ble_port_nimble.c
+    # reads the negotiated data length from it. Same #ifndef guard in syscfg.h.
+    defs += ['MYNEWT_VAL_BLE_HS_GAP_UNHANDLED_HCI_EVENT=1']
 
 group = DefineGroup('ble_navi', src, depend=['LPKG_USING_BLE_NAVI'], CPPPATH=path, CPPDEFINES=defs)
 Return('group')
