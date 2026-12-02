@@ -207,6 +207,19 @@ config BLE_NAVI_PIC_MAX_PIXELS
       so two decoded pictures can exist at once (that is an estimate, not
       measured). The boot-time size is BLE_NAVI_ERYA_PIC_W x _H.
 
+config BLE_NAVI_ERYA_TARGET_FPS
+    int "Target frame rate: shrink the requested picture until it is reached (0 = off)"
+    range 0 30
+    default 0
+    help
+      The board measures the pictures it receives (pic_stats) and, when
+      fewer than this many arrive per second, asks the phone on AAA6 for a
+      smaller picture (same q, same aspect within 3 %, multiples of 16,
+      never larger than BLE_NAVI_ERYA_PIC_W x _H). When the link gets faster
+      it grows the picture again. Log: "[erya] tune: ...". "ble_navi fps <n>"
+      changes the target at run time. The size is stretched to
+      BLE_NAVI_ERYA_DISP_W x _H on screen, so a smaller picture is less sharp.
+
 config BLE_NAVI_ERYA_PIC_TYPE
     string "Requested JPEG sampling (420 or 422)"
     default "420"

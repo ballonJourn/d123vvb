@@ -10,6 +10,7 @@
 #include "disp_sink.h"
 #ifdef BLE_NAVI_ERYA
 #include "pic_stats.h"
+#include "pic_tune.h"
 #endif
 #include <rtdevice.h>
 #include <time.h>
@@ -136,6 +137,36 @@ static struct pic_stats s_pics;
 #define BLE_NAVI_ERYA_LOG_EVERY 1
 #endif
 static volatile uint16_t s_log_every = BLE_NAVI_ERYA_LOG_EVERY;
+#ifndef BLE_NAVI_ERYA_TARGET_FPS
+#define BLE_NAVI_ERYA_TARGET_FPS 0
+#endif
+#define TUNE_HOLD_MS 3000
+#define TUNE_MIN_W   160
+static struct pic_tune s_tune;     /* picture size for the target frame rate */
+
+static void tune_setup(uint16_t target_fps_x10, uint16_t max_w, uint16_t max_h)
+{
+    struct pic_tune_cfg c = { .target_fps_x10 = target_fps_x10, .max_w = max_w, .max_h = max_h,
+                              .min_w = TUNE_MIN_W, .hold_ms = TUNE_HOLD_MS };
+    pic_tune_init(&s_tune, &c);
+}
+
+/* after every picture (BLE host thread): maybe ask the phone for another size */
+static void tune_after_picture(uint16_t jw, uint16_t jh, uint32_t now)
+{
+    struct erya *e = &g_ble_navi.erya;
+    struct pic_rate r;
+    uint16_t k = pic_tune_on_picture(&s_tune, jw, jh), w, h;
+    pic_stats_rate(&s_pics, k > PIC_STATS_N ? PIC_STATS_N : k, &r);
+    if (!pic_tune_decide(&s_tune, &r, now, &w, &h))
+        return;
+    int rc = erya_set_pic(e, w, h, e->cfg.pic_q, e->cfg.pic_type);
+    rt_kprintf("[erya] tune: %u.%u fps at %ux%u (%u B, link %u KB/s, gap %u ms), target %u.%u "
+               "-> asking %ux%u, predicted %u.%u fps%s\n",
+               r.fps_x10 / 10, r.fps_x10 % 10, jw, jh, r.bytes, r.link_Bps / 1024, r.gap_ms,
+               s_tune.cfg.target_fps_x10 / 10, s_tune.cfg.target_fps_x10 % 10, w, h,
+               s_tune.pred_fps_x10 / 10, s_tune.pred_fps_x10 % 10, rc ? " (AAA6 refused?)" : "");
+}
 /* the picture being received (or just completed) is one to log: decided
  * from the count of pictures started, so start / complete / [disp] agree */
 static uint32_t s_pics_started;
@@ -165,6 +196,7 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
         uint16_t jw = 0, jh = 0;
         pic_jpeg_size(buf, len, &jw, &jh);
         pic_stats_add(&s_pics, g_ble_navi.erya.pic_t0, f.rx_ms, len, jw, jh);
+        tune_after_picture(jw, jh, f.rx_ms);
     }
 #ifdef BLE_NAVI_ERYA_LOG       /* ms / pk are only used by the log line */
     {
@@ -240,6 +272,11 @@ static void erya_setup(void)
                             .now_ms = ops_now, .on_picture = erya_picture, .on_navi = erya_navi,
                             .on_time = erya_time, .on_activate = erya_activate, .ctx = NULL };
     erya_init(&g_ble_navi.erya, &cfg, &ops);
+    tune_setup(BLE_NAVI_ERYA_TARGET_FPS * 10, cfg.pic_w, cfg.pic_h);
+    if (BLE_NAVI_ERYA_TARGET_FPS)
+        rt_kprintf("[erya] target %u fps: the picture shrinks from %ux%u when slower "
+                   "(%u sizes down to %ux%u)\n", BLE_NAVI_ERYA_TARGET_FPS, cfg.pic_w, cfg.pic_h,
+                   s_tune.n_sizes, s_tune.sizes[0].w, s_tune.sizes[0].h);
     rt_kprintf("[erya] model key %s (AAA5 = <MAC>&<key>)\n",
                cfg.model_key[0] ? "set" : "EMPTY");
     if (!cfg.model_key[0])
@@ -397,6 +434,8 @@ void ble_navi_on_disconnect(void)
 #ifdef BLE_NAVI_ERYA
     erya_on_disconnect(&g_ble_navi.erya);
     pic_stats_reset(&s_pics);       /* the next connection starts its own rate */
+    s_tune.pics_at_cur = 0;         /* keeps the size it found; AAA6 on reconnect says it */
+    s_tune.pending = 0;
 #endif
     if (s_chronos_timer)
         rt_timer_stop(s_chronos_timer);
@@ -646,6 +685,14 @@ static int cmd_ble_navi(int argc, char **argv)
                        r.bytes_per_kpx, r.xfer_ms, r.gap_ms);
         else
             rt_kprintf("erya rate: fewer than 2 pictures yet\n");
+        if (s_tune.cfg.target_fps_x10)
+            rt_kprintf("erya tune: target %u.%u fps, asking %ux%u (%u of %u sizes), %u changes, "
+                       "%u sizes not taken by the phone\n",
+                       s_tune.cfg.target_fps_x10 / 10, s_tune.cfg.target_fps_x10 % 10,
+                       s_tune.sizes[s_tune.cur].w, s_tune.sizes[s_tune.cur].h, s_tune.cur + 1u,
+                       s_tune.n_sizes, s_tune.changes, s_tune.not_taken);
+        else
+            rt_kprintf("erya tune: off (ble_navi fps <n>)\n");
         rt_kprintf("erya display: %s\n", s_nodisp ? "OFF (ble_navi nodisp off to restore)" : "on");
         rt_kprintf("erya activate=%d (msgs %u) time_utc=%u tz=%d (msgs %u) unknown_fun=%u key=%s\n",
                    e->activate, e->st.activate_msgs, e->time_utc, e->time_tz, e->st.time_msgs,
