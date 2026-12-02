@@ -158,3 +158,9 @@ CONFIG_BLE_NAVI_CONN_INTERVAL_MIN_MS=0
 # ask for the largest ATT MTU; the phone decides (log: "ATT MTU n -> chunk")
 CONFIG_BLE_NAVI_PREF_MTU=517
 CONFIG_BLE_NAVI_ERYA_PIC_Q=120
+# 10 fps: shrink the picture (q stays 120) until the delivered rate reaches it
+CONFIG_BLE_NAVI_ERYA_TARGET_FPS=10
+# per-picture log lines for 1 picture in 10 (the console drains slower than 10 fps)
+CONFIG_BLE_NAVI_ERYA_LOG_EVERY=10
+# LVGL takes a new picture every 15 ms (was 30)
+CONFIG_BLE_NAVI_DISP_POLL_MS=15
