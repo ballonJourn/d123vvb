@@ -45,11 +45,25 @@ static struct aicfb_screeninfo s_info;
 static struct {
     uint32_t frames, jpeg, rgb, icon, drops, errors;
     uint32_t last_decode_ms, last_blit_ms;
+    /* frame received (rx_ms) -> handed to the screen: queue + poll wait */
+    uint32_t lat_last, lat_max, lat_sum, lat_n;
 } s_st;
 
 /* rt_tick_get() * 1000 overflowed 32 bit every 71.6 min at 1000 Hz (same
  * fix as ops_now() in ble_service.c, d133bleNavi 0a827fe) */
 static uint32_t now_ms(void) { return (uint32_t)rt_tick_get_millisecond(); }
+
+static void note_latency(const struct bir_frame *f)
+{
+    if (!f->rx_ms)
+        return;
+    uint32_t l = now_ms() - f->rx_ms;
+    s_st.lat_last = l;
+    if (l > s_st.lat_max)
+        s_st.lat_max = l;
+    s_st.lat_sum += l;
+    s_st.lat_n++;
+}
 
 #ifndef BLE_NAVI_DISP_LVGL
 /* current visible UI buffer; with AIC_PAN_DISPLAY we draw into the shown one
@@ -273,6 +287,7 @@ static void handle(struct disp_msg *m)
     struct bir_frame *f = &m->f;
     int ret = -1;
     s_st.frames++;
+    note_latency(f);
     switch (f->fmt) {
     case BNP_FMT_JPEG:     s_st.jpeg++; ret = show_jpeg(f); break;
     case BNP_FMT_RGB565:   s_st.rgb++;  ret = show_raw(f, MPP_FMT_RGB_565, 2); break;
@@ -530,6 +545,7 @@ static void handle(struct disp_msg *m)
     struct bir_frame *f = &m->f;
     int ret = -1;
     s_st.frames++;
+    note_latency(f);
     switch (f->fmt) {
     case BNP_FMT_JPEG:
         s_st.jpeg++;
@@ -658,4 +674,6 @@ void disp_sink_dump_stats(void)
     rt_kprintf("disp frames=%u jpeg=%u rgb=%u icon=%u drops=%u err=%u decode=%ums blit=%ums\n",
                s_st.frames, s_st.jpeg, s_st.rgb, s_st.icon, s_st.drops, s_st.errors,
                s_st.last_decode_ms, s_st.last_blit_ms);
+    rt_kprintf("disp latency (received -> on screen): last %u ms, mean %u ms, max %u ms over %u frames\n",
+               s_st.lat_last, s_st.lat_n ? s_st.lat_sum / s_st.lat_n : 0, s_st.lat_max, s_st.lat_n);
 }
