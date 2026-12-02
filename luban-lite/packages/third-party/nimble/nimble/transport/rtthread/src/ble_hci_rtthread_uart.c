@@ -114,6 +114,10 @@ static int hci_h4_uart_frame_cb(uint8_t pkt_type, void *data)
 #define LPKG_NIMBLE_HCI_UART_RX_THREAD_PRIORITY 24
 #endif
 
+/* bytes read from the HCI UART so far (all packet types): "ble_navi" turns it
+ * into a rate and a share of the UART's 1.5 Mbps (150 KB/s at 8N1) */
+volatile uint32_t hci_uart_rx_bytes;
+
 static void rtthread_uart_rx_entry(void *parameter)
 {
     rt_size_t size;
@@ -126,6 +130,7 @@ static void rtthread_uart_rx_entry(void *parameter)
              * notified size can exceed sizeof(data) with a large rx buffer,
              * and notifications are lost when the queue is full. */
             while ((data_len = rt_device_read(g_serial, 0, data, sizeof(data))) > 0) {
+                hci_uart_rx_bytes += data_len;
 #if defined(LPKG_NIMBLE_HCI_H5) // H5
                 hci_h5_sm_rx(&g_hci_h5sm, data, data_len);
 #elif defined(LPKG_NIMBLE_HCI_H4)

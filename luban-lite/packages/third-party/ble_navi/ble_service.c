@@ -636,6 +636,25 @@ static int cmd_ble_navi(int argc, char **argv)
         rt_kprintf("hci h4 resync (uart bytes lost, frame dropped): %u\n", hci_h4_resync_count);
     }
 #endif
+#if defined(LPKG_NIMBLE_HCI_USING_RTT_UART)
+    {
+        /* HCI UART load since the previous "ble_navi": 1.5 Mbps 8N1 carries
+         * at most 150000 B/s, the ceiling once the air link gets faster */
+        extern volatile uint32_t hci_uart_rx_bytes;
+        static uint32_t last_b, last_ms;
+        uint32_t b = hci_uart_rx_bytes, ms = ops_now(NULL);
+        uint32_t dt = ms - last_ms, db = b - last_b;
+        if (last_ms && dt) {
+            uint32_t bps = (uint32_t)((uint64_t)db * 1000u / dt);
+            rt_kprintf("hci uart rx: %u bytes total, %u B/s over the last %u ms = %u%% of 1.5 Mbps\n",
+                       b, bps, dt, bps / 1500u);
+        } else {
+            rt_kprintf("hci uart rx: %u bytes total (run \"ble_navi\" again for a rate)\n", b);
+        }
+        last_b = b;
+        last_ms = ms;
+    }
+#endif
     disp_sink_dump_stats();
     return 0;
 }
