@@ -55,3 +55,30 @@ D133 作为 BLE 外设（GATT Server），接收手机或电脑发来的导航�
 协议没有逐包确认，页面显示的是浏览器写入成功的包；设备是否拼好整张图，看串口 `[erya] AAA7 picture complete` 或 `ble_navi` 的 `pics ok`。
 
 测试（`tools/`）：`make erya` 测固件引擎；`make erya-web` 用 `erya_sender.js` 组包、经 `erya_replay` 交给固件代码比对；`make erya-ui` 在 jsdom 里点完整个页面（假 BLE 设备），记录的写入再交给固件代码回放（一次性准备：`npm i --prefix tools jsdom@24 @napi-rs/canvas`）。
+
+## 帧率：测量、调参与 10 fps 目标
+
+每张图的时间 = 手机两张图之间的空档 + 图的字节数 ÷ 链路速度。板子这边能调的有三样：图的大小（AAA6 的 w/h/q）、连接参数、显示端的延迟。
+
+**看现在多少帧。** 串口执行 `ble_navi`，会多出这几行：
+
+- `erya rate (last 16 pictures)`：最近 16 张图的平均帧率、链路速度、每张字节数，以及接收时间和空档。
+- `erya tune`：帧率目标和当前向手机要的尺寸。
+- `hci uart rx`：HCI 串口占 1.5 Mbps 的百分比。隔一秒连续执行两次 `ble_navi` 才有这个数。
+- `disp latency`：从收齐一张图到交给屏幕的毫秒数，以及因为有更新的图而跳过的张数。
+
+每张图的 `picture complete` 行还会打印每个连接事件的包数（`pkts/event`）、空档和当前 fps。`ble_navi log <n>` 改成每 n 张图打印一次。
+
+**帧率目标。** Kconfig 里的 `BLE_NAVI_ERYA_TARGET_FPS`，也可以在运行时用 `ble_navi fps <n>` 改，0 表示关闭。打开后，板子按实测的链路速度和空档，在 `BLE_NAVI_ERYA_PIC_W × _H` 以下挑一个能达到目标的最大尺寸。候选尺寸都是 16 的倍数，宽高比和原尺寸相差不超过 3%。选好后通过 AAA6 发给手机，日志打印 `[erya] tune: ...`。链路变快时会把尺寸调回去。用 `ble_navi pic` 手动设尺寸会关闭帧率目标。
+
+**链路参数，运行时试，不用重新编译：**
+
+| 命令 | 作用 |
+|---|---|
+| `ble_navi conn <min> <max> [lat] [to]` | 走 LL 层请求连接间隔，单位 1.25 ms（6 即 7.5 ms） |
+| `ble_navi l2cap <min> <max> [lat] [to]` | 同样的参数改走 L2CAP 信令，由手机的协议栈决定是否接受 |
+| `ble_navi ce <n>` | 下一次请求带的 max_ce_len（0 或 65535） |
+
+结果看 `[nimble] conn update ... (answer to our request / phone's own, HCI 0x.. 含义)`。手机自己提出的连接间隔范围打印为 `[nimble] phone asks conn interval`。打开 `BLE_NAVI_CONN_ANSWER_SHORTEST` 后，板子会回复这个范围里最短的间隔。实际协商出的数据长度打印为 `[nimble] data length: tx .. rx ..`；没有这一行，说明链路一直是默认的 27 字节。
+
+一次只改一个变量，每改一项看几张图的 `pkts/event` 和 fps。
