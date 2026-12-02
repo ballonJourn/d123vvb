@@ -553,6 +553,16 @@ static void on_sync(void)
 #endif
     /* default for all future links too */
     ble_gap_set_prefered_default_le_phy(BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK);
+    /* Controller default data length for new connections: 251 octets from
+     * the start (LE Write Suggested Default Data Length), so the link does
+     * not depend on the per-connection request in tune_link() alone. */
+    {
+        uint16_t tx = 0, tt = 0;
+        int drc = ble_gap_write_sugg_def_data_len(251, 2120);
+        int rrc = ble_gap_read_sugg_def_data_len(&tx, &tt);
+        rt_kprintf("[nimble] suggested default data length 251/2120 rc=%d, controller now %u B / %u us (rc=%d)\n",
+                   drc, tx, tt, rrc);
+    }
     rt_kprintf("[nimble] synced with controller, advertising as '%s'\n", s_name);
     advertise();
 }
