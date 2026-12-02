@@ -235,6 +235,25 @@ int ble_port_read_rssi(int8_t *rssi)
     return ble_gap_conn_rssi(s_conn, rssi);   /* waits for the controller's answer */
 }
 
+/* our own LL connection update is in flight: its CONN_UPDATE event is next */
+static uint8_t s_own_upd;
+
+static const char *hci_err_name(int st)
+{
+    if (st == 0)
+        return "ok";
+    switch (st - BLE_HS_ERR_HCI_BASE) {
+    case 0x1A: return "unsupported remote feature";
+    case 0x1E: return "invalid LL parameters";
+    case 0x20: return "unsupported LL parameter value";
+    case 0x22: return "LL response timeout";
+    case 0x23: return "LL procedure collision";
+    case 0x2A: return "different transaction collision";
+    case 0x3B: return "unacceptable connection parameters";
+    default:   return "see Core spec Vol 1 Part F";
+    }
+}
+
 int ble_port_request_conn(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16_t to)
 {
     if (s_conn == BLE_HS_CONN_HANDLE_NONE)
@@ -249,6 +268,7 @@ int ble_port_request_conn(uint16_t min_ci, uint16_t max_ci, uint16_t lat, uint16
     s_req_pending = 1;
 #endif
     int rc = ble_gap_update_params(s_conn, &p);
+    s_own_upd = (rc == 0);
 #ifdef BLE_NAVI_CONN_L2CAP_FALLBACK
     if (rc)
         s_req_pending = 0;          /* no event will come */
@@ -385,6 +405,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         rt_kprintf("[nimble] disconnect reason=0x%x\n", ev->disconnect.reason);
         tune_stop();
+        s_own_upd = 0;
         s_conn = BLE_HS_CONN_HANDLE_NONE;
         ble_navi_on_disconnect();
         advertise();
@@ -394,8 +415,11 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         break;
     case BLE_GAP_EVENT_CONN_UPDATE:
         ble_port_refresh_link(&g_ble_navi.link);
-        rt_kprintf("[nimble] conn update st=%d ci=%u\n", ev->conn_update.status,
-                   g_ble_navi.link.conn_interval);
+        rt_kprintf("[nimble] conn update st=%d ci=%u (%s, HCI 0x%02x %s)\n", ev->conn_update.status,
+                   g_ble_navi.link.conn_interval, s_own_upd ? "answer to our request" : "phone's own",
+                   ev->conn_update.status ? ev->conn_update.status - BLE_HS_ERR_HCI_BASE : 0,
+                   hci_err_name(ev->conn_update.status));
+        s_own_upd = 0;
 #ifdef BLE_NAVI_CONN_L2CAP_FALLBACK
         if (s_req_pending) {
             s_req_pending = 0;
