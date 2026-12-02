@@ -21,6 +21,9 @@
 #ifdef LPKG_USING_BLE_NAVI
 
 #include <wlan_mgnt.h>
+#include <rtdevice.h>
+#include <aic_core.h>       /* aic_hal_clk.h 依赖其中的 u8/u32 等类型 */
+#include <aic_hal_clk.h>
 
 #define BYD_BLE_NAVI_AUTOSTART      1       /* 0: 开机后手动 `ble_navi start` */
 #define BYD_WLAN_PWR_ON_DELAY_MS    4000    /* 等 aic8800 SDIO 上电稳定 */
@@ -48,6 +51,60 @@ int ble_navi_bt_vendor_init(void)
     s_done = 1;
     rt_kprintf("[ble_navi_byd] BT controller should be up\n");
     return 0;
+}
+
+/*
+ * 低压保护态: 与 bt_module_sleep() 相同, 停掉 BT 通路并给 AIC8800 断电.
+ * MW_BT_MODULE_ENABLE=0 后 bt_module_sleep() 不再编译, 保护态下模块一直带电,
+ * NimBLE 线程也一直在跑. 恢复走复位重启, 这里不需要逆操作.
+ * 顺序: 先删 HCI 接收线程和 NimBLE host 线程 (数据生产者), 再关 UART2,
+ * 再让 SDIO 保持复位, 最后拉低 PD.2 (电源) 和 PD.3 (使能).
+ */
+#define BYD_BT_UART_DEV_NAME    "uart2"
+#define BYD_BT_WIFI_PWR_PIN     "PD.2"
+
+void ble_navi_byd_sleep(void)
+{
+    static const char *const threads[] = { "hci_uart_rx", "host" };
+    rt_thread_t tid;
+    rt_device_t uart;
+    rt_base_t pin;
+    rt_object_t obj;
+
+    for (unsigned i = 0; i < sizeof(threads) / sizeof(threads[0]); i++) {
+        tid = rt_thread_find((char *)threads[i]);
+        if (tid != RT_NULL)
+            rt_thread_delete(tid);
+    }
+
+    uart = rt_device_find(BYD_BT_UART_DEV_NAME);
+    if (uart != RT_NULL)
+        rt_device_close(uart);
+    hal_clk_disable(CLK_UART2);
+
+    hal_clk_disable_assertrst(CLK_SDMC0);
+
+    pin = rt_pin_get(BYD_BT_WIFI_PWR_PIN);
+    if (pin >= 0) {
+        rt_pin_mode(pin, PIN_MODE_OUTPUT);
+        rt_pin_write(pin, PIN_LOW);
+    }
+#ifdef AIC_WIRELESS_PWR_GPIO
+    pin = rt_pin_get(AIC_WIRELESS_PWR_GPIO);
+    if (pin >= 0) {
+        rt_pin_mode(pin, PIN_MODE_OUTPUT);
+        rt_pin_write(pin, PIN_LOW);
+    }
+#endif
+
+    /* WiFi 驱动的 30 ms 总线功耗定时器及其任务 (见 bt_module_sleep 的说明) */
+    tid = rt_thread_find("aicwf_sdio_bus_");
+    if (tid != RT_NULL)
+        rt_thread_delete(tid);
+    obj = rt_object_find("bus_pwrctl", RT_Object_Class_Timer);
+    if (obj != RT_NULL)
+        rt_timer_stop((rt_timer_t)obj);
+    rt_kprintf("[ble_navi_byd] BT/WiFi module powered down (PD.2/PD.3 low, uart2 closed)\n");
 }
 
 #if BYD_BLE_NAVI_AUTOSTART

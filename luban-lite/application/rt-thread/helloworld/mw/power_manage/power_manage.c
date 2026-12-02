@@ -159,6 +159,12 @@ static void dev_sleep_mode(void) {
 #endif
 #if MW_BT_MODULE_ENABLE
     bt_module_sleep();
+#elif defined(LPKG_USING_BLE_NAVI)
+    {
+        ///< ble_navi(NimBLE) 取代 GOC 栈时同样断模块电源, 见 ble_navi_byd.c
+        extern void ble_navi_byd_sleep(void);
+        ble_navi_byd_sleep();
+    }
 #endif
 
     ///< 5. 关剩余外设. 放在最后: 前面所有业务线程已停, 落盘也已完成.
