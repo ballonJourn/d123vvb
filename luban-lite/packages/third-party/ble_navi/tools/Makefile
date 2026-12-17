@@ -12,7 +12,7 @@ erya_test: erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(FW)/erya_proto.h $
 	$(CC) $(CFLAGS) erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(CJSON)/cJSON.c -o $@
 
 clean:
-	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test
+	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test
 .PHONY: erya clean
 
 # picture rate window (pic_stats.c)
@@ -56,3 +56,13 @@ h4_fuzz: h4_fuzz.c $(NIMBLE)/nimble/transport/common/hci_h4/src/hci_h4.c
 h4: h4_fuzz
 	./h4_fuzz
 .PHONY: h4
+
+# picture as console text (pic_dump.c) and its PC decoder (pic_dump_decode.py):
+# a log with one line cut by another thread, one lost and one changed must
+# report exactly those three lines; a second dump of them completes the picture
+dump: pic_dump_test
+	./pic_dump_test
+	python3 pic_dump_selftest.py
+pic_dump_test: pic_dump_test.c $(FW)/pic_dump.c $(FW)/pic_dump.h
+	$(CC) $(CFLAGS) pic_dump_test.c $(FW)/pic_dump.c -o $@
+.PHONY: dump
