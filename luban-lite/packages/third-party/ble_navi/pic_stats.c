@@ -83,3 +83,64 @@ int pic_jpeg_size(const uint8_t *p, uint32_t n, uint16_t *w, uint16_t *h)
     }
     return -1;
 }
+
+/* IJG standard luminance table at quality 50, natural order */
+static const uint8_t std_lum[64] = {
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
+    14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
+    18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+    49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99 };
+/* zigzag position -> natural (row * 8 + column) index */
+static const uint8_t zz[64] = {
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63 };
+
+int pic_jpeg_quality(const uint8_t *p, uint32_t n, int *exact)
+{
+    uint32_t i = 2;
+    if (exact)
+        *exact = 0;
+    if (n < 4 || p[0] != 0xFF || p[1] != 0xD8)
+        return 0;
+    while (i + 4 < n) {
+        if (p[i] != 0xFF) { i++; continue; }
+        uint8_t m = p[i + 1];
+        if (m == 0xFF) { i++; continue; }
+        if (m == 0xD8 || (m >= 0xD0 && m <= 0xD7) || m == 0x01) { i += 2; continue; }
+        if (m == 0xDA)
+            return 0;                   /* scan data: no table found before it */
+        uint32_t len = ((uint32_t)p[i + 2] << 8) | p[i + 3], j = i + 4, end = i + 2 + len;
+        if (m == 0xDB && end <= n) {
+            while (j < end) {
+                uint8_t pq = p[j] >> 4, tq = p[j] & 15;
+                uint32_t sz = pq ? 128u : 64u;
+                if (j + 1 + sz > end)
+                    break;
+                if (tq == 0 && pq == 0) {
+                    uint8_t t[64];
+                    for (int k = 0; k < 64; k++)
+                        t[zz[k]] = p[j + 1 + k];
+                    int best = 1;
+                    uint32_t best_d = 0xFFFFFFFFu;
+                    for (int q = 1; q <= 100; q++) {
+                        uint32_t s = q < 50 ? 5000u / (uint32_t)q : 200u - 2u * (uint32_t)q, d = 0;
+                        for (int k = 0; k < 64; k++) {
+                            uint32_t v = (std_lum[k] * s + 50u) / 100u;
+                            v = v < 1 ? 1 : v > 255 ? 255 : v;
+                            d += v > t[k] ? v - t[k] : t[k] - v;
+                        }
+                        if (d < best_d) { best_d = d; best = q; }
+                    }
+                    if (exact)
+                        *exact = best_d == 0;
+                    return best;
+                }
+                j += 1 + sz;
+            }
+        }
+        i = end;
+    }
+    return 0;
+}

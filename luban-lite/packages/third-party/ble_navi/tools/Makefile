@@ -12,7 +12,7 @@ erya_test: erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(FW)/erya_proto.h $
 	$(CC) $(CFLAGS) erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(CJSON)/cJSON.c -o $@
 
 clean:
-	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test pic_capture_test
+	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test pic_capture_test pic_quality_test
 .PHONY: erya clean
 
 # picture rate window (pic_stats.c)
@@ -80,3 +80,11 @@ study:
 	python3 jpeg_rd_selftest.py
 	python3 jpeg_rd_study.py --synthetic --sizes 352x208 --q 120 --post none,deblock --up bilinear > /dev/null
 .PHONY: study
+
+# the JPEG quality read from the quantisation table (pic_stats.c) against what libjpeg wrote
+quality: pic_quality_test
+	python3 pic_quality_gen.py /tmp/pq
+	./pic_quality_test 1 /tmp/pq_1.jpg 10 /tmp/pq_10.jpg 20 /tmp/pq_20.jpg 40 /tmp/pq_40.jpg 50 /tmp/pq_50.jpg 60 /tmp/pq_60.jpg 80 /tmp/pq_80.jpg 95 /tmp/pq_95.jpg 100 /tmp/pq_100.jpg 80 /tmp/pq_422.jpg 60 /tmp/pq_gray.jpg -1 /tmp/pq_custom.jpg
+pic_quality_test: pic_quality_test.c $(FW)/pic_stats.c $(FW)/pic_stats.h
+	$(CC) $(CFLAGS) pic_quality_test.c $(FW)/pic_stats.c -o $@
+.PHONY: quality

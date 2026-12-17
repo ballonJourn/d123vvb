@@ -226,12 +226,18 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
         uint32_t pe_x10 = (ms && ci_us) ? pk * ci_us / ms / 100u : 0;
         struct pic_rate r;
         pic_stats_rate(&s_pics, 0, &r);
-        if (ble_navi_pic_log_due())
-        ERYA_LOG("[erya] AAA7 picture complete: %u bytes in %u ms (%u KB/s, %u pkts, %u us/pkt, "
-                 "%u.%u pkts/event), gap %u ms, %u.%u fps, JPEG %s -> display\n",
-                 len, ms, ms ? len * 1000u / ms / 1024u : 0, pk, pk ? ms * 1000u / pk : 0,
-                 pe_x10 / 10, pe_x10 % 10, gap, r.fps_x10 / 10, r.fps_x10 % 10,
-                 (len > 3 && buf[0] == 0xFF && buf[1] == 0xD8) ? "SOI ok" : "NO SOI (not a JPEG?)");
+        if (ble_navi_pic_log_due()) {
+            /* two lines: the console buffer of rt_kprintf is 128 characters, a longer one is cut */
+            int qex = 0, q = pic_jpeg_quality(buf, len, &qex);
+            ERYA_LOG("[erya] AAA7 picture complete: %u bytes in %u ms (%u KB/s, %u pkts, %u us/pkt, "
+                     "%u.%u pkts/event)\n",
+                     len, ms, ms ? len * 1000u / ms / 1024u : 0, pk, pk ? ms * 1000u / pk : 0,
+                     pe_x10 / 10, pe_x10 % 10);
+            ERYA_LOG("[erya]   gap %u ms, %u.%u fps, JPEG %s, quality %s%u (board q %s%u) -> display\n",
+                     gap, r.fps_x10 / 10, r.fps_x10 % 10,
+                     (len > 3 && buf[0] == 0xFF && buf[1] == 0xD8) ? "SOI ok" : "NO SOI",
+                     qex ? "" : "~", q, qex ? "" : "~", q ? q + 100 : 0);
+        }
     }
 #else
     (void)gap;

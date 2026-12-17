@@ -53,6 +53,11 @@ void pic_stats_add(struct pic_stats *ps, uint32_t t_start, uint32_t t_done,
 int pic_stats_rate(const struct pic_stats *ps, unsigned last, struct pic_rate *r);
 /* width/height from the first SOFn of a JPEG; 0 ok, -1 not found */
 int pic_jpeg_size(const uint8_t *p, uint32_t n, uint16_t *w, uint16_t *h);
+/* The IJG (libjpeg) quality, 1..100, whose luminance quantisation table is closest
+ * to the first DQT table 0 of the JPEG; *exact = 1 when it is identical. 0 when
+ * there is no 8 bit table. The board's "q" is this quality + 100 (the phone may
+ * not use IJG tables: then *exact is 0 and the number is only a guide). */
+int pic_jpeg_quality(const uint8_t *p, uint32_t n, int *exact);
 
 #ifdef __cplusplus
 }
