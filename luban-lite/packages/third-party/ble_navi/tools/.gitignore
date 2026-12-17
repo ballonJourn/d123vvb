@@ -3,3 +3,8 @@ erya_replay
 node_modules/
 package*.json
 h4_fuzz
+pic_stats_test
+pic_tune_test
+pic_dump_test
+pic_capture_test
+__pycache__/

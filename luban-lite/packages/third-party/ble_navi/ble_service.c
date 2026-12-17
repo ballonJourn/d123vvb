@@ -9,6 +9,7 @@
 #include "ble_service.h"
 #include "disp_sink.h"
 #ifdef BLE_NAVI_ERYA
+#include "pic_capture.h"
 #include "pic_stats.h"
 #include "pic_tune.h"
 #endif
@@ -210,6 +211,7 @@ static void erya_picture(void *ctx, uint8_t *buf, uint32_t len)
     {
         uint16_t jw = 0, jh = 0;
         pic_jpeg_size(buf, len, &jw, &jh);
+        pic_capture_take(buf, len, jw, jh);
         pic_stats_add(&s_pics, g_ble_navi.erya.pic_t0, f.rx_ms, len, jw, jh);
         tune_after_picture(jw, jh, f.rx_ms);
     }
@@ -687,6 +689,10 @@ static int cmd_ble_navi(int argc, char **argv)
             rt_kprintf("fps: target off\n");
         return 0;
     }
+    if (argc >= 2 && !strcmp(argv[1], "save"))
+        return pic_capture_arm();
+    if (argc >= 2 && !strcmp(argv[1], "dump"))
+        return pic_capture_dump();
     if (argc >= 2 && !strcmp(argv[1], "log")) {
         /* "ble_navi log [n]": per-picture lines for every nth picture */
         if (argc >= 3 && atoi(argv[2]) >= 1)
@@ -784,4 +790,4 @@ static int cmd_ble_navi(int argc, char **argv)
     disp_sink_dump_stats();
     return 0;
 }
-MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn|l2cap min max [lat to]|ce [n]|log [n]|fps [n]] - BLE navigation image receiver);
+MSH_CMD_EXPORT_ALIAS(cmd_ble_navi, ble_navi, ble_navi [start|psram|nodisp on|off|rssi [n]|pic [w h q [420|422]]|conn|l2cap min max [lat to]|ce [n]|log [n]|fps [n]|save|dump] - BLE navigation image receiver);

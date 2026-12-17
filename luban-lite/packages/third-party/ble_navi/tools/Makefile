@@ -12,7 +12,7 @@ erya_test: erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(FW)/erya_proto.h $
 	$(CC) $(CFLAGS) erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(CJSON)/cJSON.c -o $@
 
 clean:
-	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test
+	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test pic_capture_test
 .PHONY: erya clean
 
 # picture rate window (pic_stats.c)
@@ -66,3 +66,11 @@ dump: pic_dump_test
 pic_dump_test: pic_dump_test.c $(FW)/pic_dump.c $(FW)/pic_dump.h
 	$(CC) $(CFLAGS) pic_dump_test.c $(FW)/pic_dump.c -o $@
 .PHONY: dump
+
+# "ble_navi save" / "dump" state machine and the text it prints, decoded on the PC
+capture: pic_capture_test
+	./pic_capture_test > /tmp/pic_capture_test.out
+	python3 pic_capture_selftest.py
+pic_capture_test: pic_capture_test.c $(FW)/pic_capture.c $(FW)/pic_capture.h $(FW)/pic_dump.c
+	$(CC) $(CFLAGS) pic_capture_test.c $(FW)/pic_capture.c $(FW)/pic_dump.c -o $@
+.PHONY: capture
