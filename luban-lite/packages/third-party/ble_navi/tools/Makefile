@@ -74,3 +74,9 @@ capture: pic_capture_test
 pic_capture_test: pic_capture_test.c $(FW)/pic_capture.c $(FW)/pic_capture.h $(FW)/pic_dump.c
 	$(CC) $(CFLAGS) pic_capture_test.c $(FW)/pic_capture.c $(FW)/pic_dump.c -o $@
 .PHONY: capture
+
+# the offline study tool (needs python3 with pillow, numpy, scikit-image)
+study:
+	python3 jpeg_rd_selftest.py
+	python3 jpeg_rd_study.py --synthetic --sizes 352x208 --q 120 --post none,deblock --up bilinear > /dev/null
+.PHONY: study
