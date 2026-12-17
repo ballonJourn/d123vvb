@@ -8,3 +8,5 @@ pic_tune_test
 pic_dump_test
 pic_capture_test
 __pycache__/
+pic_enh_test
+pic_quality_test

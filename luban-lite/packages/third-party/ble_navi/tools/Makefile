@@ -12,7 +12,7 @@ erya_test: erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(FW)/erya_proto.h $
 	$(CC) $(CFLAGS) erya_test.c $(FW)/erya_proto.c $(FW)/erya_json.c $(CJSON)/cJSON.c -o $@
 
 clean:
-	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test pic_capture_test pic_quality_test
+	rm -f erya_test erya_replay h4_fuzz pic_stats_test pic_tune_test pic_dump_test pic_capture_test pic_quality_test pic_enh_test
 .PHONY: erya clean
 
 # picture rate window (pic_stats.c)
@@ -88,3 +88,10 @@ quality: pic_quality_test
 pic_quality_test: pic_quality_test.c $(FW)/pic_stats.c $(FW)/pic_stats.h
 	$(CC) $(CFLAGS) pic_quality_test.c $(FW)/pic_stats.c -o $@
 .PHONY: quality
+
+# the in-place picture enhancer (pic_enh.c) against a plain whole-picture version of it
+enh: pic_enh_test
+	./pic_enh_test
+pic_enh_test: pic_enh_test.c $(FW)/pic_enh.c $(FW)/pic_enh.h
+	$(CC) $(CFLAGS) pic_enh_test.c $(FW)/pic_enh.c -o $@
+.PHONY: enh
